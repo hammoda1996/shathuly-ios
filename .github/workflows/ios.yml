@@ -18,7 +18,8 @@ concurrency:
 jobs:
   # يبني للمحاكي ويصوّر الشاشة على آيفون وآيباد — بلا توقيعٍ ولا أسرار.
   simulator:
-    runs-on: macos-15
+    # أجهزةُ ماك الحديثة (arm64) مزدحمةٌ عند جيت هب فتُلغى المهمّة؛ أجهزةُ إنتل أوفر.
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -74,9 +75,8 @@ jobs:
   # يوقّع ويرفع إلى آبل (برنامج التجربة) — من main وحده، وحين تكون المفاتيحُ في
   # أسرار المستودع: ASC_KEY_ID وASC_ISSUER_ID وASC_KEY_P8 وAPPLE_TEAM_ID.
   testflight:
-    needs: simulator
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.testflight)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
