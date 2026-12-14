@@ -101,6 +101,12 @@ jobs:
         if: steps.keys.outputs.ok == 'true'
         run: |
           set -o pipefail
+          # آبل لا تقبل إلّا ما بُني بـ Xcode 26 فأحدث؛ نختار أحدثَ ما على الجهاز.
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "No Xcode 26+ on this runner"; exit 1; fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
           brew install xcodegen
           xcodegen generate
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
