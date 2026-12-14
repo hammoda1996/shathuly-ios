@@ -108,10 +108,12 @@ jobs:
           BUILD=$(( 100 + ${{ github.run_number }} ))
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 
+          # الأرشيفُ بلا توقيع: التوقيعُ الآليّ هنا يطلب ملفَّ «تطوير» يحتاج جهازاً
+          # مسجّلاً. والتصديرُ بعده يوقّع للمتجر (لا يحتاج أجهزة).
           xcodebuild -project Shathuly.xcodeproj -scheme Shathuly -configuration Release \
             -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Shathuly.xcarchive" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD" \
-            "${AUTH[@]}" archive 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
           test -d "$RUNNER_TEMP/Shathuly.xcarchive"
 
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
