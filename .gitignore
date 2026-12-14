@@ -1,0 +1,9 @@
+*.xcodeproj/
+build/
+DerivedData/
+*.p8
+*.mobileprovision
+*.cer
+*.p12
+.DS_Store
+shots/

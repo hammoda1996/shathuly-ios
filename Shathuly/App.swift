@@ -1,0 +1,164 @@
+import SwiftUI
+import WebKit
+
+@main
+struct ShathulyApp: App {
+    @StateObject private var shell = Shell()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(shell)
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+    }
+}
+
+/// الشاشةُ كلُّها: صفحةُ الموقع، وتحتها الشريطُ السفليّ الأصليّ.
+struct RootView: View {
+    @EnvironmentObject private var shell: Shell
+
+    private var tabs: [Tab] {
+        shell.isAdmin ? Site.tabs + [Site.adminTab] : Site.tabs
+    }
+
+    /// الشريطُ في صفحات التطبيق وحدها — لا في الدخول ولا داخل محادثةٍ
+    /// ولا في قارئٍ ملأ الشاشة.
+    private var showBar: Bool {
+        Site.isAppPage(shell.path) && !Site.isChatThread(shell.path) && !shell.immersive
+    }
+
+    var body: some View {
+        ZStack {
+            Color("LaunchBg").ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                WebContainer(webView: shell.webView)
+                if showBar {
+                    TabBar(
+                        tabs: tabs,
+                        selected: Site.tabIndex(for: shell.path, tabs: tabs),
+                        dark: shell.dark,
+                        onTap: { shell.open($0) }
+                    )
+                    .transition(.move(edge: .bottom))
+                }
+            }
+            .ignoresSafeArea(.keyboard)
+            .animation(.easeOut(duration: 0.18), value: showBar)
+
+            if shell.firstLoad {
+                Splash()
+            }
+            if shell.offline {
+                Offline(retry: { shell.retry() })
+            }
+        }
+        .preferredColorScheme(shell.dark ? .dark : .light)
+    }
+}
+
+struct WebContainer: UIViewRepresentable {
+    let webView: WKWebView
+
+    func makeUIView(context: Context) -> WKWebView { webView }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+/// الشريطُ السفليّ — على صورة شريط الموقع: أيقونةٌ فوق اسم، و«التحكم» ذهبيّ.
+struct TabBar: View {
+    let tabs: [Tab]
+    let selected: Int?
+    let dark: Bool
+    let onTap: (Tab) -> Void
+
+    private let brand = Color(red: 0x2D / 255, green: 0x66 / 255, blue: 0x4C / 255)
+    private let brandDark = Color(red: 0x7F / 255, green: 0xC4 / 255, blue: 0xA0 / 255)
+    private let gold = Color(red: 0xB4 / 255, green: 0x8A / 255, blue: 0x2C / 255)
+    private let muted = Color(red: 0x7F / 255, green: 0x9C / 255, blue: 0x8D / 255)
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
+                let on = index == selected
+                Button {
+                    onTap(tab)
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 19, weight: on ? .semibold : .regular))
+                            .frame(height: 22)
+                        Text(tab.label)
+                            .font(.system(size: 10, weight: on ? .bold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                    .foregroundColor(color(on: on, gold: tab.gold))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.label)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 4)
+        .background(
+            (dark ? Color(red: 0.07, green: 0.10, blue: 0.09) : Color.white)
+                .ignoresSafeArea(edges: .bottom)
+        )
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08))
+                .frame(height: 0.5)
+        }
+    }
+
+    private func color(on: Bool, gold isGold: Bool) -> Color {
+        if isGold { return gold }
+        if on { return dark ? brandDark : brand }
+        return muted
+    }
+}
+
+/// ما يُعرض حتّى تصل أوّلُ صفحة.
+struct Splash: View {
+    var body: some View {
+        ZStack {
+            Color("LaunchBg").ignoresSafeArea()
+            VStack(spacing: 18) {
+                Image("Logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 170, height: 170)
+                ProgressView()
+            }
+        }
+    }
+}
+
+/// تعذّر الوصولُ إلى الموقع.
+struct Offline: View {
+    let retry: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color("LaunchBg").ignoresSafeArea()
+            VStack(spacing: 14) {
+                Image(systemName: "wifi.slash")
+                    .font(.system(size: 42))
+                    .foregroundColor(.secondary)
+                Text("تعذّر الاتّصال")
+                    .font(.title3.bold())
+                Text("تحقّق من الإنترنت ثمّ أعد المحاولة.")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Button("أعد المحاولة", action: retry)
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top, 6)
+            }
+            .padding(32)
+        }
+    }
+}

@@ -1,0 +1,145 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Upload to TestFlight"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # يبني للمحاكي ويصوّر الشاشة على آيفون وآيباد — بلا توقيعٍ ولا أسرار.
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project Shathuly.xcodeproj -scheme Shathuly -configuration Debug \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*Shathuly/|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Debug-iphonesimulator/Shathuly.app
+
+      - name: Screenshots
+        run: |
+          set -x
+          mkdir -p shots
+          APP=build/Build/Products/Debug-iphonesimulator/Shathuly.app
+          shoot() {
+            local pattern="$1" label="$2"
+            local udid
+            udid=$(xcrun simctl list devices available -j | jq -r --arg p "$pattern" \
+              '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test($p))] | last | .udid')
+            if [ -z "$udid" ] || [ "$udid" = "null" ]; then echo "no simulator for $pattern"; return 0; fi
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+            xcrun simctl install "$udid" "$APP"
+            xcrun simctl launch "$udid" com.shathuly.app
+            sleep 30
+            xcrun simctl io "$udid" screenshot "shots/$label.png"
+            xcrun simctl shutdown "$udid" || true
+          }
+          shoot "^iPhone 1[5-7] Pro$" iphone
+          shoot "^iPad Pro" ipad
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            shots/
+            build.log
+          retention-days: 14
+
+  # يوقّع ويرفع إلى آبل (برنامج التجربة) — من main وحده، وحين تكون المفاتيحُ في
+  # أسرار المستودع: ASC_KEY_ID وASC_ISSUER_ID وASC_KEY_P8 وAPPLE_TEAM_ID.
+  testflight:
+    needs: simulator
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.testflight)
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: Keys present?
+        id: keys
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "Apple keys are not set yet — skipping upload."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.keys.outputs.ok == 'true'
+
+      - name: Archive and upload
+        if: steps.keys.outputs.ok == 'true'
+        run: |
+          set -o pipefail
+          brew install xcodegen
+          xcodegen generate
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_KEY_P8" > "$KEY"
+          BUILD=$(( 100 + ${{ github.run_number }} ))
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+
+          xcodebuild -project Shathuly.xcodeproj -scheme Shathuly -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Shathuly.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD" \
+            "${AUTH[@]}" archive 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+          test -d "$RUNNER_TEMP/Shathuly.xcarchive"
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Shathuly.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}" 2>&1 | tee export.log | tail -30 || true
+          rm -f "$KEY"
+          grep -qE "EXPORT SUCCEEDED|Upload succeeded" export.log
+          echo "Uploaded build $BUILD"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.keys.outputs.ok == 'true'
+        with:
+          name: testflight-logs
+          path: |
+            archive.log
+            export.log
+          retention-days: 14
