@@ -376,12 +376,10 @@ struct PrayersCard: View {
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(strong)
                     Spacer()
-                    if !s.place.isEmpty {
-                        Text(s.place).font(.system(size: 11)).foregroundColor(dim)
-                    }
-                    if let wx = s.weather {
-                        Text(" · \(wx.text)\(wx.temp.map { " \($0)°" } ?? "")")
-                            .font(.system(size: 11)).foregroundColor(dim)
+                    let wx = s.weather.map { w in [w.text, w.temp.map { "\($0)°" } ?? ""].filter { !$0.isEmpty }.joined(separator: " ") } ?? ""
+                    let place = [s.place, wx].filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !place.isEmpty {
+                        Text(place).font(.system(size: 11)).foregroundColor(dim).lineLimit(1)
                     }
                     Image(systemName: "gearshape")
                         .font(.system(size: 12))

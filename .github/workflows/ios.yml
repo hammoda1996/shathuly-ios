@@ -59,11 +59,13 @@ jobs:
             xcrun simctl launch "$udid" com.shathuly.app
             sleep 30
             xcrun simctl io "$udid" screenshot "shots/$label-login.png"
-            for screen in home awrad; do
+            for screen in home awrad home; do
               xcrun simctl terminate "$udid" com.shathuly.app || true
+              sleep 2
               xcrun simctl launch "$udid" com.shathuly.app -demo -screen "$screen"
-              sleep 8
-              xcrun simctl io "$udid" screenshot "shots/$label-$screen.png"
+              sleep 12
+              n=1; while [ -f "shots/$label-$screen-$n.png" ]; do n=$((n+1)); done
+              xcrun simctl io "$udid" screenshot "shots/$label-$screen-$n.png"
             done
             xcrun simctl shutdown "$udid" || true
           }
