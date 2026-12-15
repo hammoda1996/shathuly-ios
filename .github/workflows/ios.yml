@@ -55,9 +55,16 @@ jobs:
             xcrun simctl bootstatus "$udid" -b
             xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
             xcrun simctl install "$udid" "$APP"
+            # صفحةُ الدخول (من الموقع) ثمّ الشاشتان الأصليّتان ببياناتٍ صوريّة
             xcrun simctl launch "$udid" com.shathuly.app
             sleep 30
-            xcrun simctl io "$udid" screenshot "shots/$label.png"
+            xcrun simctl io "$udid" screenshot "shots/$label-login.png"
+            for screen in home awrad; do
+              xcrun simctl terminate "$udid" com.shathuly.app || true
+              xcrun simctl launch "$udid" com.shathuly.app -demo -screen "$screen"
+              sleep 8
+              xcrun simctl io "$udid" screenshot "shots/$label-$screen.png"
+            done
             xcrun simctl shutdown "$udid" || true
           }
           shoot "^iPhone 1[5-7] Pro$" iphone

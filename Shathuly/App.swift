@@ -4,12 +4,38 @@ import WebKit
 @main
 struct ShathulyApp: App {
     @StateObject private var shell = Shell()
+    @StateObject private var repo = Repo()
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(shell)
+                .environmentObject(repo)
                 .environment(\.layoutDirection, .rightToLeft)
+                .onAppear {
+                    shell.onSignedIn = { [weak repo] in repo?.signedIn() }
+                    shell.onSignedOut = { [weak repo] in repo?.clear() }
+                }
+        }
+        .onChange(of: phase) { now in
+            /* عند العودة إلى التطبيق: يُحدَّث ما فيه ويُرسل ما بقي */
+            if now == .active && shell.hasSession {
+                Task { await repo.refreshAll() }
+            }
+        }
+    }
+}
+
+/// الشاشاتُ الأصليّة — وما سواها صفحاتُ الموقع.
+enum Native {
+    case home, awrad
+
+    static func of(_ path: String) -> Native? {
+        switch path {
+        case "/dashboard": return .home
+        case "/tasks": return .awrad
+        default: return nil
         }
     }
 }
@@ -17,9 +43,16 @@ struct ShathulyApp: App {
 /// الشاشةُ كلُّها: صفحةُ الموقع، وتحتها الشريطُ السفليّ الأصليّ.
 struct RootView: View {
     @EnvironmentObject private var shell: Shell
+    @EnvironmentObject private var repo: Repo
+
+    /// الشاشةُ الأصليّةُ المعروضة — لمن في جهازه جلسة.
+    private var native: Native? {
+        guard shell.hasSession else { return nil }
+        return Native.of(shell.path)
+    }
 
     private var tabs: [Tab] {
-        shell.isAdmin ? Site.tabs + [Site.adminTab] : Site.tabs
+        shell.isAdmin || repo.snap?.isAdmin == true ? Site.tabs + [Site.adminTab] : Site.tabs
     }
 
     /// الشريطُ في صفحات التطبيق وحدها — لا في الدخول ولا داخل محادثةٍ
@@ -33,7 +66,18 @@ struct RootView: View {
             Color("LaunchBg").ignoresSafeArea()
 
             VStack(spacing: 0) {
-                WebContainer(webView: shell.webView)
+                ZStack {
+                    WebContainer(webView: shell.webView)
+                    switch native {
+                    case .home:
+                        HomeView()
+                    case .awrad:
+                        AwradView()
+                    case nil:
+                        EmptyView()
+                    }
+                }
+                .environment(\.palette, Palette(dark: shell.dark))
                 if showBar {
                     TabBar(
                         tabs: tabs,
@@ -47,12 +91,16 @@ struct RootView: View {
             .ignoresSafeArea(.keyboard)
             .animation(.easeOut(duration: 0.18), value: showBar)
 
-            if shell.firstLoad {
+            if shell.firstLoad && native == nil {
                 Splash()
             }
-            if shell.offline {
+            if shell.offline && native == nil {
                 Offline(retry: { shell.retry() })
             }
+        }
+        .onChange(of: repo.signedOut) { out in
+            /* أخرجه الخادمُ من حسابه — فصفحةُ الموقع تأخذه إلى الدخول */
+            if out && shell.hasSession { shell.retry() }
         }
         .preferredColorScheme(shell.dark ? .dark : .light)
     }

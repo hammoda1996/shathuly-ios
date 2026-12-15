@@ -13,6 +13,8 @@ final class Shell: NSObject, ObservableObject {
 
     /// المسارُ المعروض الآن — به يُلوَّن البابُ ويُعرف أيُظهَر الشريط.
     @Published private(set) var path = ""
+    /// في الجهاز جلسةٌ — فتُعرض الرئيسيّةُ والأورادُ أصليّتين.
+    @Published private(set) var hasSession = false
     /// صفحةٌ ملأت الشاشة (قارئ الكتب) — فيُخفى الشريط.
     @Published private(set) var immersive = false
     /// وضعُ الموقع الليليّ — ليوافقه لونُ الشريط.
@@ -30,6 +32,10 @@ final class Shell: NSObject, ObservableObject {
     /// الجلسةُ التي عُرفت صفةُ صاحبها — فلا يُسأل الخادمُ في كلّ انتقال.
     private var roleCheckedFor: String?
     private var downloads: [ObjectIdentifier: URL] = [:]
+
+    /// دخل الأخُ (جلسةٌ جديدة) أو خرج — لتُحدَّث الشاشاتُ الأصليّة أو تُمحى.
+    var onSignedIn: (() -> Void)?
+    var onSignedOut: (() -> Void)?
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -66,6 +72,20 @@ final class Shell: NSObject, ObservableObject {
             Task { @MainActor in self?.urlChanged(url) }
         }
 
+        /* من دخل قبلُ تُعرض له الرئيسيّةُ الأصليّةُ من الجهاز في الحال،
+         * والصفحةُ تُحمَّل وراءها */
+        if Demo.on {
+            path = Demo.screen == "awrad" ? "/tasks" : "/dashboard"
+            hasSession = true
+            firstLoad = false
+            return
+        }
+        if UserDefaults.standard.double(forKey: "doc.bootstrap.at") > 0 {
+            path = "/dashboard"
+            hasSession = true
+            firstLoad = false
+        }
+
         webView.load(URLRequest(url: Site.start))
     }
 
@@ -73,12 +93,20 @@ final class Shell: NSObject, ObservableObject {
 
     /// ضغطةٌ على بابٍ في الشريط.
     func open(_ tab: Tab) {
-        path = tab.path
-        let js = "(function(){if(window.__appNav){window.__appNav('\(tab.path)');return true}return false})()"
+        go(tab.path)
+    }
+
+    /// فتحُ صفحةٍ من الموقع — بموجّهه إن كان جاهزاً، وإلّا بتحميلها.
+    func go(_ target: String) {
+        var bare = target
+        if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
+        path = bare
+        let safe = target.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "")
+        let js = "(function(){if(window.__appNav){window.__appNav('\(safe)');return true}return false})()"
         webView.evaluateJavaScript(js) { [weak self] result, _ in
             guard let self else { return }
             if (result as? Bool) != true {
-                self.load(tab.path)
+                self.load(target)
             }
         }
     }
@@ -115,6 +143,10 @@ final class Shell: NSObject, ObservableObject {
             if p == "/login" || p == "/" {
                 isAdmin = false
                 roleCheckedFor = nil
+                if hasSession {
+                    hasSession = false
+                    onSignedOut?()
+                }
             }
         } else {
             Task { await checkRole() }
@@ -129,6 +161,9 @@ final class Shell: NSObject, ObservableObject {
         }
         if roleCheckedFor == session.value { return }
         roleCheckedFor = session.value
+        /* جلسةٌ جديدةٌ بعد صفحة الدخول — أو أوّلُ فتحٍ لمن دخل */
+        if !hasSession { hasSession = true }
+        onSignedIn?()
 
         guard let url = URL(string: Site.origin + "/api/app/v1/bootstrap?days=1") else { return }
         var request = URLRequest(url: url)

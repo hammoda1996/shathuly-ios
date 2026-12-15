@@ -1,0 +1,129 @@
+import SwiftUI
+
+extension Color {
+    init(hex: UInt32, alpha: Double = 1) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: alpha
+        )
+    }
+}
+
+/// ألوانُ الموقع — منقولةٌ من `Theme.kt` في أندرويد، وهي من ألوان الموقع نفسِه.
+/// فمن غيّر لوناً في الموقع غيّره هنا وهناك.
+struct Palette {
+    let dark: Bool
+
+    private func c(_ light: UInt32, _ night: UInt32) -> Color {
+        Color(hex: dark ? night : light)
+    }
+
+    var bg: Color { c(0xF7F8F7, 0x121815) }
+    var surface: Color { c(0xFFFFFF, 0x1A221E) }
+    var b50: Color { c(0xF2F7F4, 0x202A25) }
+    var b100: Color { c(0xDCEBE2, 0x2F3D35) }
+    var b200: Color { c(0xBCD8C8, 0x405247) }
+    var b300: Color { c(0x8FBDA4, 0x88A694) }
+    var b400: Color { c(0x5F9C7C, 0xA5C3B2) }
+    var b500: Color { c(0x3F8060, 0x98CDB1) }
+    var b600: Color { c(0x2D664C, 0x7CC49E) }
+    var b700: Color { c(0x25523E, 0xBEDECC) }
+    var b800: Color { c(0x1F4233, 0xE8F3EC) }
+    var sand100: Color { c(0xF2ECE0, 0x28302B) }
+    var sand300: Color { c(0xD4BF9B, 0x968870) }
+    var gold500: Color { c(0xB7935A, 0xD6B780) }
+    var gold600: Color { c(0x9C7C46, 0xE8CEA0) }
+    var primary: Color { c(0x2D664C, 0x2F7B59) }
+    var onPrimary: Color { .white }
+    var errBg: Color { c(0xFEF2F2, 0x3A2020) }
+    var errFg: Color { c(0xB91C1C, 0xFCA5A5) }
+    var shadow: Color { dark ? .clear : Color(hex: 0x1F4233, alpha: 0.08) }
+}
+
+private struct PaletteKey: EnvironmentKey {
+    static let defaultValue = Palette(dark: false)
+}
+
+extension EnvironmentValues {
+    var palette: Palette {
+        get { self[PaletteKey.self] }
+        set { self[PaletteKey.self] = newValue }
+    }
+}
+
+// MARK: - قطعٌ مشتركة
+
+/// البطاقةُ البيضاءُ بزواياها وظلّها الخفيف — كبطاقات الموقع.
+struct CardSkin: ViewModifier {
+    @Environment(\.palette) private var p
+    var edge: Color? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(p.surface)
+                    .shadow(color: p.shadow, radius: 6, x: 0, y: 2)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(edge ?? .clear, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+extension View {
+    func card(edge: Color? = nil) -> some View { modifier(CardSkin(edge: edge)) }
+}
+
+/// رقاقةٌ صغيرة — للمقدار والباب.
+struct Chip: View {
+    @Environment(\.palette) private var p
+    let text: String
+    var color: Color? = nil
+    var size: CGFloat = 11
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundColor(color ?? p.b600)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(p.b50))
+    }
+}
+
+/// زرٌّ بلا إطارٍ ظاهر يُضيء عند اللمس.
+struct Pressable: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// شريطُ تقدّمٍ يمتلئ من اليمين.
+struct Track: View {
+    let value: Double
+    let fill: Color
+    let rest: Color
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(rest)
+                Capsule().fill(fill)
+                    .frame(width: max(0, min(1, value)) * geo.size.width)
+            }
+        }
+        .frame(height: height)
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+}

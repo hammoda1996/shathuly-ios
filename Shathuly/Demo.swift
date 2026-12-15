@@ -1,0 +1,103 @@
+import Foundation
+
+/// بياناتٌ صوريّةٌ للتصوير على المحاكي — تُفتح بوسيطِ تشغيلٍ لا يصل إليه المستخدم
+/// (`-demo` ومعه `-screen home|awrad`)، فلا دخولَ ولا شبكة. وبها تُلتقط صورُ
+/// المتجر وصورُ الفحص في البناء الآليّ.
+enum Demo {
+    static var on: Bool { ProcessInfo.processInfo.arguments.contains("-demo") }
+
+    static var screen: String {
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-screen"), i + 1 < a.count { return a[i + 1] }
+        return "home"
+    }
+
+    static let tz = "Europe/Istanbul"
+
+    private static func at(_ h: Int, _ m: Int) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = Clock.zone(tz)
+        let start = cal.startOfDay(for: Date())
+        let d = start.addingTimeInterval(TimeInterval(h * 3600 + m * 60))
+        return Clock.stamp(d)
+    }
+
+    static func bootstrap() -> JSON {
+        let today = Clock.today(tz)
+        var history: [JSON] = []
+        for i in 0..<14 { history.append(["log_date": Clock.shift(today, -i), "expected": 5]) }
+        let awrad: [JSON] = [
+            ["id": "d1", "title": "الاستغفار", "target_count": 100, "unit": "مرة", "category": "الأذكار اليوميّة", "created_at": "2025-01-01"],
+            ["id": "d2", "title": "الصلاة على النبيّ ﷺ", "target_count": 100, "unit": "مرة", "category": "الأذكار اليوميّة", "created_at": "2025-01-01"],
+            ["id": "d3", "title": "الوظيفة", "target_count": 1, "unit": "مرة", "description": "بعد صلاة الصبح أو المغرب", "category": "الأوراد", "created_at": "2025-01-01"],
+            ["id": "d4", "title": "قراءة القرآن", "target_count": 1, "unit": "جزء", "category": "القرآن", "created_at": "2025-01-01"],
+            ["id": "d5", "title": "صلاة الضحى", "target_count": 2, "unit": "ركعة", "prayer": "duha", "prayer_at": "وقتها من 7:52 ص", "created_at": "2025-01-01"],
+        ]
+        let site: JSON = [
+            "name": Site.name,
+            "hizb_hadith": "من نام عن حزبه أو عن شيءٍ منه فقرأه فيما بين صلاة الفجر وصلاة الظهر كُتب له كأنّما قرأه من الليل",
+            "hizb_hadith_source": "رواه مسلم",
+        ]
+        let user: JSON = ["id": "u1", "full_name": "محمد أحمد", "role": "member", "timezone": tz, "khalwa_open": true]
+        let stats: JSON = ["unread": 3, "commitment": 86, "streak": 12, "next_wird": "الوظيفة", "next_wird_at": at(18, 10)]
+        let weather: JSON = ["kind": "clear", "temp": 14, "text": "صافٍ"]
+        let mine: [JSON] = [
+            ["id": "m1", "title": "سورة يس", "target_count": 1, "unit": "مرة", "created_at": "2025-01-01", "body": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"],
+        ]
+        let prayer: JSON = [
+            "date": today,
+            "fajr": at(6, 32), "sunrise": at(8, 2), "dhuhr": at(13, 4),
+            "asr": at(15, 25), "maghrib": at(17, 45), "isha": at(19, 10),
+        ]
+        var o: JSON = [:]
+        o["today"] = today
+        o["server_time"] = Clock.stamp(Date())
+        o["site"] = site
+        o["user"] = user
+        o["stats"] = stats
+        o["place"] = "إسطنبول"
+        o["weather"] = weather
+        o["awrad"] = awrad
+        o["my_awrad"] = mine
+        o["history"] = history
+        o["prayers"] = [prayer]
+        return o
+    }
+
+    static func logs() -> [LogRow] {
+        let today = Clock.today(tz)
+        var out: [LogRow] = []
+        let stamp = Clock.stamp(Date().addingTimeInterval(-3600))
+        for id in ["d1", "d2", "d3"] {
+            out.append(LogRow(awradId: id, date: today, done: true, count: 1, updatedAt: stamp))
+        }
+        let pattern = [5, 4, 5, 3, 5, 5, 2, 4, 5, 5, 4, 1, 5]
+        for (i, n) in pattern.enumerated() {
+            let d = Clock.shift(today, -(i + 1))
+            for id in ["d1", "d2", "d3", "d4", "d5"].prefix(n) {
+                out.append(LogRow(awradId: id, date: d, done: true, count: 1, updatedAt: stamp))
+            }
+        }
+        return out
+    }
+
+    static func home() -> JSON {
+        let profile: JSON = ["missing": [String](), "pct": 100]
+        let poll: JSON = [
+            "id": "p1",
+            "question": "ما الوقت الأنسب لمجلس الذكر الأسبوعيّ؟",
+            "options": ["ليلة الجمعة بعد العشاء", "يوم الجمعة بعد العصر", "ليلة الإثنين"],
+            "my_answer": 0,
+            "answers_count": 37,
+        ]
+        let live: JSON = ["configured": true, "live": false, "listeners": 0]
+        let names = ["عبد الله", "يوسف", "عمر", "إبراهيم", "خالد", "حسن"]
+        let newest: [JSON] = names.enumerated().map { ["id": "n\($0.offset)", "full_name": $0.element] }
+        var o: JSON = [:]
+        o["profile"] = profile
+        o["polls"] = [poll]
+        o["live"] = live
+        o["newest"] = newest
+        return o
+    }
+}

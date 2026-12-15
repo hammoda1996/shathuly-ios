@@ -1,0 +1,275 @@
+import Foundation
+import WebKit
+
+/// خطأُ نداءٍ للخادم — كـ`ApiError` في أندرويد.
+struct ApiError: Error {
+    let code: Int
+    let message: String
+    /// أخرجه الخادمُ من حسابه؟
+    var signedOut: Bool { code == 401 }
+    /// انقطاعُ شبكةٍ لا خطأُ خادم؟
+    var offline: Bool { code == 0 }
+}
+
+/// نداءاتُ الخادم — بجلسة صفحة الموقع نفسِها (كعكتُها في مخزن WebKit)،
+/// فلا دخولَ ثانٍ للشاشات الأصليّة.
+enum Api {
+    /// لا يُتبَع التحويل: فتحويلُ الخادم إلى صفحة الدخول معناه «انتهت الجلسة».
+    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 20
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
+    }()
+
+    @MainActor
+    static func cookie() async -> String? {
+        let all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        let mine = all.filter { $0.domain.hasSuffix(Site.host) }
+        guard mine.contains(where: { $0.name == Site.sessionCookie }) else { return nil }
+        return mine.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+    }
+
+    static func call(_ method: String, _ path: String, body: JSON? = nil, cookie: String?) async throws -> JSON {
+        guard let url = URL(string: Site.origin + path) else { throw ApiError(code: 0, message: "لا اتّصال") }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("ShathulyNative " + Site.userAgentTag, forHTTPHeaderField: "User-Agent")
+        if let cookie { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
+        if let body {
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req)
+        } catch {
+            throw ApiError(code: 0, message: "لا اتّصال")
+        }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON
+        guard (200...299).contains(code) else {
+            if code == 401 || code == 403 || (300...399).contains(code) {
+                throw ApiError(code: 401, message: "انتهت الجلسة")
+            }
+            let msg = json?.str("error") ?? ""
+            throw ApiError(code: code, message: msg.isEmpty ? "تعذّر الاتّصال (\(code))" : msg)
+        }
+        return json ?? [:]
+    }
+
+    /// النداءُ مع الجوابِ خاماً — ليُحفظ كما هو في الجهاز.
+    static func raw(_ path: String, cookie: String?) async throws -> (JSON, Data) {
+        let json = try await call("GET", path, cookie: cookie)
+        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
+        return (json, data)
+    }
+}
+
+/// حالُ الشاشتين الأصليّتين — كـ`Repo.kt`: يُقرأ من الجهاز أوّلاً ثمّ يُحدَّث من الشبكة.
+@MainActor
+final class Repo: ObservableObject {
+    @Published private(set) var snap: Snapshot?
+    @Published private(set) var home: HomeData?
+    @Published private(set) var refreshing = false
+    @Published private(set) var lastError = ""
+    /// يزيد مع كلّ تعليمٍ أو دمج — لتُعاد الشاشاتُ رسماً.
+    @Published private(set) var tick = 0
+    @Published private(set) var signedOut = false
+    @Published var voting = ""
+
+    let store = Store()
+    private(set) var days = 14
+    private var syncing = false
+
+    init() {
+        if Demo.on {
+            store.merge(Demo.logs())
+            snap = Snapshot.parse(Demo.bootstrap(), fetchedAt: Date())
+            home = HomeData.parse(Demo.home())
+            return
+        }
+        if let saved = store.doc("bootstrap"),
+           let o = (try? JSONSerialization.jsonObject(with: saved.0)) as? JSON {
+            snap = Snapshot.parse(o, fetchedAt: saved.1)
+        }
+        if let saved = store.doc("home"),
+           let o = (try? JSONSerialization.jsonObject(with: saved.0)) as? JSON {
+            home = HomeData.parse(o)
+        }
+    }
+
+    var hasCache: Bool { snap != nil }
+
+    private func failed(_ e: Error) {
+        let err = (e as? ApiError) ?? ApiError(code: 0, message: "لا اتّصال")
+        lastError = err.message
+        if err.signedOut { signedOut = true }
+    }
+
+    // MARK: - الإقلاع
+
+    func refresh(days: Int? = nil) async {
+        if refreshing || Demo.on { return }
+        if let days { self.days = days }
+        refreshing = true
+        defer { refreshing = false }
+        let cookie = await Api.cookie()
+        guard cookie != nil else {
+            signedOut = true
+            return
+        }
+        do {
+            let at = Date()
+            let (o, data) = try await Api.raw("/api/app/v1/bootstrap?days=\(self.days)", cookie: cookie)
+            if let server = Clock.parse(o.str("server_time")) {
+                Clock.skew = server.timeIntervalSince(at)
+            }
+            store.saveDoc("bootstrap", data)
+            store.merge(LogRow.parseList(o.arr("logs")))
+            store.merge(LogRow.parseList(o.arr("my_logs")))
+            snap = Snapshot.parse(o, fetchedAt: at)
+            lastError = ""
+            signedOut = false
+            tick += 1
+            if store.pendingCount > 0 { await sync() }
+        } catch {
+            failed(error)
+        }
+    }
+
+    func refreshHome() async {
+        if Demo.on { return }
+        let cookie = await Api.cookie()
+        guard cookie != nil else { return }
+        do {
+            let (o, data) = try await Api.raw("/api/app/v1/home", cookie: cookie)
+            store.saveDoc("home", data)
+            home = HomeData.parse(o)
+        } catch {
+            if let e = error as? ApiError, e.signedOut { signedOut = true }
+        }
+    }
+
+    func refreshAll() async {
+        async let a: Void = refresh()
+        async let b: Void = refreshHome()
+        _ = await (a, b)
+    }
+
+    /// بعد الدخول من صفحة الموقع.
+    func signedIn() {
+        signedOut = false
+        Task { await refreshAll() }
+    }
+
+    /// بعد الخروج — يُمحى ما في الجهاز.
+    func clear() {
+        store.wipe()
+        snap = nil
+        home = nil
+        lastError = ""
+        tick += 1
+    }
+
+    // MARK: - التعليم
+
+    func isDone(_ w: Wird, on date: String) -> Bool {
+        store.logsOn(date)[w.id]?.done == true
+    }
+
+    /// يُكتب في الجهاز ثمّ تُعاد الشاشةُ في اللحظة — والإرسالُ وراءه.
+    func toggle(_ w: Wird, date: String, done: Bool) {
+        store.write(LogRow(
+            awradId: w.id, date: date, done: done,
+            count: done ? w.target : 0,
+            updatedAt: Clock.stamp(), dirty: true
+        ))
+        tick += 1
+        Task { await sync() }
+    }
+
+    func sync() async {
+        if syncing || Demo.on { return }
+        let rows = store.pending()
+        if rows.isEmpty { return }
+        syncing = true
+        let cookie = await Api.cookie()
+        let changes: [JSON] = rows.map {
+            ["awrad_id": $0.awradId, "log_date": $0.date, "done": $0.done,
+             "count_done": $0.count, "changed_at": $0.updatedAt]
+        }
+        do {
+            let res = try await Api.call("POST", "/api/app/v1/awrad-logs", body: ["changes": changes], cookie: cookie)
+            store.clearDirty(rows)
+            store.merge(LogRow.parseList(res.arr("rows")))
+            lastError = ""
+            syncing = false
+            tick += 1
+            /* ما عُلّم في أثناء الإرسال يُرسل الآن — وعند النجاح وحده */
+            if store.pendingCount > 0 { await sync() }
+        } catch {
+            syncing = false
+            if let e = error as? ApiError, e.signedOut { signedOut = true }
+            tick += 1
+        }
+    }
+
+    // MARK: - الاستبيان
+
+    func vote(_ poll: Poll, index: Int) async -> Bool {
+        if poll.myAnswer == index || !voting.isEmpty { return true }
+        voting = poll.id
+        defer { voting = "" }
+        let cookie = await Api.cookie()
+        do {
+            _ = try await Api.call("POST", "/api/app/v1/home", body: ["poll_id": poll.id, "option_index": index], cookie: cookie)
+            await refreshHome()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    // MARK: - «أورادي الخاصّة»
+
+    /// إضافةٌ أو تعديل — ويحتاج شبكة. ويُرجِع رسالةَ الخطأ أو لا شيء.
+    func saveMine(id: String?, body: JSON) async -> String? {
+        let cookie = await Api.cookie()
+        do {
+            _ = try await Api.call(id == nil ? "POST" : "PUT", id == nil ? "/api/me/awrad" : "/api/me/awrad/\(id!)", body: body, cookie: cookie)
+            await refresh()
+            return nil
+        } catch {
+            let e = (error as? ApiError) ?? ApiError(code: 0, message: "لا اتّصال")
+            return e.offline ? "لا اتّصال — الإضافةُ والتعديلُ يحتاجان إنترنت، وما كتبتَه باقٍ" : e.message
+        }
+    }
+
+    func deleteMine(id: String) async -> String? {
+        let cookie = await Api.cookie()
+        do {
+            _ = try await Api.call("DELETE", "/api/me/awrad/\(id)", cookie: cookie)
+            await refresh()
+            return nil
+        } catch {
+            let e = (error as? ApiError) ?? ApiError(code: 0, message: "لا اتّصال")
+            return e.offline ? "لا اتّصال — الحذفُ يحتاج إنترنت" : e.message
+        }
+    }
+}
