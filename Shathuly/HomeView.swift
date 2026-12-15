@@ -50,6 +50,10 @@ struct HomeView: View {
             completion(s, h)
         }
 
+        if let h, !h.googleClient.isEmpty, !h.googleLinked, SignIn.shared.googleReady {
+            GoogleLinkCard()
+        }
+
         awradCard(s, pct: pct, done: done, total: list.count)
 
         if let day = s.prayersToday() {
@@ -635,5 +639,88 @@ struct Avatar: View {
         if url.isEmpty { return nil }
         if url.hasPrefix("http") { return URL(string: url) }
         return URL(string: Site.origin + (url.hasPrefix("/") ? url : "/" + url))
+    }
+}
+
+// MARK: - «اربط حسابك بجوجل» (2.117)
+
+/// لمن سجّل قبل الدخول بجوجل: يربط حسابَه مرّةً فيدخل به بعدُ بلمسة — ولو كان
+/// بريدُ جوجل غيرَ بريده في الملتقى. و«لاحقاً» تُخفيها في هذا الجهاز.
+struct GoogleLinkCard: View {
+    @EnvironmentObject private var repo: Repo
+    @Environment(\.palette) private var p
+    @AppStorage("google.link.later") private var later = false
+    @State private var busy = false
+    @State private var error = ""
+    @State private var done = false
+
+    var body: some View {
+        if later && !done {
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                if done {
+                    Text("✓ رُبط حسابك بجوجل — تدخل به بعد اليوم بزرّ «المتابعة باستخدام Google».")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(p.b700)
+                } else {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text("G")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(Color(hex: 0x4285F4))
+                            .frame(width: 40, height: 40)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("جديد: الدخول بحساب جوجل")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(p.b800)
+                            Text("اربط حسابك بجوجل مرّةً واحدة، ثمّ تدخل به بلمسةٍ دون كلمة مرور — ولو كان بريدُ جوجل غيرَ بريدك هنا.")
+                                .font(.system(size: 12))
+                                .foregroundColor(p.b500)
+                        }
+                    }
+                    Button(action: link) {
+                        Text(busy ? "ننتظر جوجل…" : "اربط حسابي بجوجل")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(Color(hex: 0x1F1F1F))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Capsule().fill(Color.white))
+                            .overlay(Capsule().stroke(Color(hex: 0xDADCE0), lineWidth: 1))
+                    }
+                    .buttonStyle(Pressable())
+                    .disabled(busy)
+                    .padding(.top, 14)
+                    if !error.isEmpty {
+                        Notice(text: error, bg: p.errBg, fg: p.errFg).padding(.top, 8)
+                    }
+                    Button("لاحقاً") { later = true }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(p.b400)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 10)
+                }
+            }
+            .padding(20)
+            .card(edge: p.b100)
+        }
+    }
+
+    private func link() {
+        busy = true
+        error = ""
+        SignIn.shared.reply = { result in
+            guard (result["ok"] as? Bool) == true, let token = result["credential"] as? String else {
+                busy = false
+                if (result["error"] as? String) != "cancel" { error = "لم يكتمل الربط بحساب جوجل — أعد المحاولة" }
+                return
+            }
+            Task {
+                let err = await repo.linkGoogle(token)
+                busy = false
+                if let err { error = err } else { done = true }
+            }
+        }
+        SignIn.shared.google()
     }
 }

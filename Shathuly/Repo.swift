@@ -255,6 +255,20 @@ final class Repo: ObservableObject {
         }
     }
 
+    // MARK: - ربطُ الحساب بجوجل (2.117)
+
+    /// يُرسل رمزَ جوجل إلى `/api/me/oauth` — ويُرجِع رسالةَ الخطأ أو لا شيء.
+    func linkGoogle(_ credential: String) async -> String? {
+        let cookie = await Api.cookie()
+        do {
+            _ = try await Api.call("POST", "/api/me/oauth", body: ["provider": "google", "credential": credential], cookie: cookie)
+            await refreshHome()
+            return nil
+        } catch {
+            return (error as? ApiError)?.message ?? "تعذّر ربط الحساب"
+        }
+    }
+
     // MARK: - «أورادي الخاصّة»
 
     /// إضافةٌ أو تعديل — ويحتاج شبكة. ويُرجِع رسالةَ الخطأ أو لا شيء.

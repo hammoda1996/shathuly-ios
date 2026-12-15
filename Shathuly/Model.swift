@@ -323,6 +323,9 @@ struct HomeData {
     let liveConfigured: Bool
     let listeners: Int
     let newest: [Member]
+    /// «اربط حسابك بجوجل» (2.117): معرّفُ الموقع عند جوجل، وأمربوطٌ حسابُه
+    let googleClient: String
+    let googleLinked: Bool
 
     static func parse(_ o: JSON) -> HomeData {
         let prof = o.obj("profile") ?? [:]
@@ -353,7 +356,10 @@ struct HomeData {
             liveOn: live.bool("live"),
             liveConfigured: live.bool("configured"),
             listeners: live.int("listeners"),
-            newest: o.arr("newest").map { Member(id: $0.str("id"), name: $0.str("full_name"), avatar: $0.str("avatar_url")) }
+            newest: o.arr("newest").map { Member(id: $0.str("id"), name: $0.str("full_name"), avatar: $0.str("avatar_url")) },
+            googleClient: o.obj("oauth")?.str("google_client") ?? "",
+            /* جوابٌ قديمٌ بلا المفتاح: كأنّه مربوط — فلا تظهر البطاقة */
+            googleLinked: o.obj("oauth")?.bool("google_linked", true) ?? true
         )
     }
 }
