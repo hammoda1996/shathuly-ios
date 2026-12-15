@@ -195,6 +195,11 @@ struct Snapshot {
     let nextWird: String
     let nextWirdAt: Date?
     let hijriOffset: Int
+    let tasbih: [TasbihItem]
+    /// تنبيهُ الصلاة: حروفُ الصلوات المنبَّه لها (`fdami`)، والصوت، وكم دقيقةً قبلها.
+    let prayerNotify: String
+    let prayerSound: String
+    let prayerBefore: Int
 
     var isAdmin: Bool { role == "admin" }
 
@@ -275,7 +280,11 @@ struct Snapshot {
             streak: stats.int("streak"),
             nextWird: stats.str("next_wird"),
             nextWirdAt: Clock.parse(stats.str("next_wird_at")),
-            hijriOffset: (-2...2).contains(offset) ? offset : 0
+            hijriOffset: (-2...2).contains(offset) ? offset : 0,
+            tasbih: TasbihItem.parseList(o.arr("tasbih_items")),
+            prayerNotify: user.str("prayer_notify"),
+            prayerSound: user.str("prayer_sound").isEmpty ? "adhan" : user.str("prayer_sound"),
+            prayerBefore: max(0, min(60, user.int("prayer_before")))
         )
     }
 }

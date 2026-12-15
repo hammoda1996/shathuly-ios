@@ -75,7 +75,7 @@ final class Shell: NSObject, ObservableObject {
         /* من دخل قبلُ تُعرض له الرئيسيّةُ الأصليّةُ من الجهاز في الحال،
          * والصفحةُ تُحمَّل وراءها */
         if Demo.on {
-            path = Demo.screen == "awrad" ? "/tasks" : "/dashboard"
+            path = Demo.screen == "home" ? "/dashboard" : "/tasks"
             hasSession = true
             firstLoad = false
             return

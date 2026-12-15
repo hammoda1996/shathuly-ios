@@ -148,9 +148,18 @@ final class Repo: ObservableObject {
             signedOut = false
             tick += 1
             if store.pendingCount > 0 { await sync() }
+            /* مواعيدُ الأذان من المواقيت الجديدة */
+            let fresh = snap
+            Task { await Prayers.reschedule(fresh) }
         } catch {
             failed(error)
         }
+    }
+
+    /// عند الرجوع إلى شاشةٍ أصليّة من صفحةٍ في الموقع (كصفحة الصلاة) — إن مضت نصفُ دقيقة.
+    func refreshIfStale() async {
+        guard let s = snap else { return }
+        if Date().timeIntervalSince(s.fetchedAt) > 30 { await refreshAll() }
     }
 
     func refreshHome() async {

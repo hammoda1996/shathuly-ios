@@ -10,6 +10,7 @@ import UIKit
 struct AwradView: View {
     @EnvironmentObject private var repo: Repo
     @EnvironmentObject private var shell: Shell
+    @EnvironmentObject private var tasbih: Tasbih
     @Environment(\.palette) private var p
 
     @State private var date = ""
@@ -38,7 +39,22 @@ struct AwradView: View {
         }
         .background(p.bg.ignoresSafeArea())
         .refreshable { await repo.refreshAll() }
-        .onAppear { toToday() }
+        .overlay(alignment: .bottomTrailing) {
+            if repo.snap != nil {
+                TasbihButton().padding(16)
+            }
+        }
+        .fullScreenCover(isPresented: $tasbih.open) {
+            TasbihScreen()
+                .environmentObject(tasbih)
+                .environmentObject(repo)
+                .environment(\.palette, p)
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+        .onAppear {
+            toToday()
+            tasbih.refresh()
+        }
         .sheet(item: $editing) { target in
             WirdEditor(wird: target.wird)
                 .environmentObject(repo)
@@ -122,6 +138,7 @@ struct AwradView: View {
 
         StatusLine()
             .padding(.top, 14)
+            .padding(.bottom, 64)
     }
 
     // MARK: - الرأس

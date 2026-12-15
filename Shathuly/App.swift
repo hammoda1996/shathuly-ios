@@ -3,8 +3,10 @@ import WebKit
 
 @main
 struct ShathulyApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var shell = Shell()
     @StateObject private var repo = Repo()
+    @StateObject private var tasbih = Tasbih()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -12,10 +14,28 @@ struct ShathulyApp: App {
             RootView()
                 .environmentObject(shell)
                 .environmentObject(repo)
+                .environmentObject(tasbih)
                 .environment(\.layoutDirection, .rightToLeft)
                 .onAppear {
-                    shell.onSignedIn = { [weak repo] in repo?.signedIn() }
-                    shell.onSignedOut = { [weak repo] in repo?.clear() }
+                    tasbih.attach(repo)
+                    if Demo.on && Demo.screen == "tasbih" { tasbih.show() }
+                    shell.onSignedIn = { [weak repo] in
+                        repo?.signedIn()
+                        Task { await Push.register() }
+                    }
+                    shell.onSignedOut = { [weak repo] in
+                        Task {
+                            await Push.forget()
+                            await Prayers.clear()
+                        }
+                        repo?.clear()
+                    }
+                    /* لمسةُ إشعارٍ تفتح مسارَه */
+                    AppDelegate.open = { [weak shell] path in shell?.go(path) }
+                    if let path = AppDelegate.pending {
+                        AppDelegate.pending = nil
+                        shell.go(path)
+                    }
                 }
         }
         .onChange(of: phase) { now in
@@ -97,6 +117,10 @@ struct RootView: View {
             if shell.offline && native == nil {
                 Offline(retry: { shell.retry() })
             }
+        }
+        .onChange(of: native) { now in
+            /* رجع من صفحةٍ في الموقع — فلعلّه غيّر فيها ما يظهر هنا (كتنبيه الصلاة) */
+            if now != nil { Task { await repo.refreshIfStale() } }
         }
         .onChange(of: repo.signedOut) { out in
             /* أخرجه الخادمُ من حسابه — فصفحةُ الموقع تأخذه إلى الدخول */

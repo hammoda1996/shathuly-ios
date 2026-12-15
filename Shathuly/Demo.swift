@@ -61,6 +61,12 @@ enum Demo {
         o["my_awrad"] = mine
         o["history"] = history
         o["prayers"] = [prayer]
+        let tasbih: [JSON] = [
+            ["id": "t1", "title": "أستغفر الله", "target": 100, "at": "fajr"],
+            ["id": "t2", "title": "اللهمّ صلِّ على سيّدنا محمّد", "target": 100, "at": ""],
+            ["id": "t3", "title": "لا إله إلّا الله", "target": 100, "at": "maghrib"],
+        ]
+        o["tasbih_items"] = tasbih
         return o
     }
 
