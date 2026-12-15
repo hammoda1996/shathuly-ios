@@ -41,6 +41,6 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Shathuly/Shathuly.entitlements
         # معرّفُ تطبيق الآيفون عند جوجل (للدخول بحساب جوجل) — ليس سرّاً
-        GOOGLE_IOS_CLIENT_ID: ""
-        GOOGLE_REVERSED_CLIENT_ID: "com.shathuly.app.google"
+        GOOGLE_IOS_CLIENT_ID: "601920631306-evqri05eqmchldv78naqoqdg2st8u69o.apps.googleusercontent.com"
+        GOOGLE_REVERSED_CLIENT_ID: "com.googleusercontent.apps.601920631306-evqri05eqmchldv78naqoqdg2st8u69o"
         ENABLE_PREVIEWS: YES
