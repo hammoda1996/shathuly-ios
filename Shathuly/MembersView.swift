@@ -155,8 +155,8 @@ struct MembersView: View {
                     Button("كلّ المدن") { city = "" }
                     ForEach(cities, id: \.self) { c in Button(c) { city = c } }
                 } label: { FilterChip(label: city.isEmpty ? "المدينة" : city, on: !city.isEmpty) }
-                Button { onlyOnline.toggle() } label: { FilterChip(label: "المتّصلون", on: onlyOnline) }
-                Button { onlyAdmins.toggle() } label: { FilterChip(label: "المشرفون", on: onlyAdmins) }
+                Button { onlyOnline.toggle() } label: { FilterChip(label: "المتّصلون", on: onlyOnline, icon: onlyOnline ? "checkmark" : "") }
+                Button { onlyAdmins.toggle() } label: { FilterChip(label: "المشرفون", on: onlyAdmins, icon: onlyAdmins ? "checkmark" : "") }
                 Menu {
                     Button("بالاسم") { sort = "name" }
                     Button("الأحدث انضماماً") { sort = "new" }
@@ -243,7 +243,7 @@ struct FilterChip: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(label).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-            Image(systemName: icon).font(.system(size: 9, weight: .bold))
+            if !icon.isEmpty { Image(systemName: icon).font(.system(size: 9, weight: .bold)) }
         }
         .foregroundColor(on ? .white : p.b700)
         .padding(.horizontal, 12).padding(.vertical, 7)
