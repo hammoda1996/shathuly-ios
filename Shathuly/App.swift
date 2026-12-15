@@ -50,12 +50,15 @@ struct ShathulyApp: App {
 
 /// الشاشاتُ الأصليّة — وما سواها صفحاتُ الموقع.
 enum Native {
-    case home, awrad
+    case home, awrad, majalis, members, prayer
 
     static func of(_ path: String) -> Native? {
         switch path {
         case "/dashboard": return .home
         case "/tasks": return .awrad
+        case "/majalis": return .majalis
+        case "/members": return .members
+        case "/prayer": return .prayer
         default: return nil
         }
     }
@@ -68,7 +71,7 @@ struct RootView: View {
 
     /// الشاشةُ الأصليّةُ المعروضة — لمن في جهازه جلسة.
     private var native: Native? {
-        guard shell.hasSession else { return nil }
+        guard shell.hasSession, shell.webOnly != shell.path else { return nil }
         return Native.of(shell.path)
     }
 
@@ -94,6 +97,12 @@ struct RootView: View {
                         HomeView()
                     case .awrad:
                         AwradView()
+                    case .majalis:
+                        MajalisView()
+                    case .members:
+                        MembersView()
+                    case .prayer:
+                        PrayerView()
                     case nil:
                         EmptyView()
                     }

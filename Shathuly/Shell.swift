@@ -15,6 +15,10 @@ final class Shell: NSObject, ObservableObject {
     @Published private(set) var path = ""
     /// في الجهاز جلسةٌ — فتُعرض الرئيسيّةُ والأورادُ أصليّتين.
     @Published private(set) var hasSession = false
+    /// وسائطُ آخرِ مسارٍ فُتح (`?city=…`) — تقرؤها الشاشاتُ الأصليّة.
+    @Published private(set) var query: [String: String] = [:]
+    /// مسارٌ له شاشةٌ أصليّة طُلبت صفحتُه في الموقع (للإضافة والتعديل) — فتُعرض الصفحة.
+    @Published private(set) var webOnly: String?
     /// صفحةٌ ملأت الشاشة (قارئ الكتب) — فيُخفى الشريط.
     @Published private(set) var immersive = false
     /// وضعُ الموقع الليليّ — ليوافقه لونُ الشريط.
@@ -75,7 +79,13 @@ final class Shell: NSObject, ObservableObject {
         /* من دخل قبلُ تُعرض له الرئيسيّةُ الأصليّةُ من الجهاز في الحال،
          * والصفحةُ تُحمَّل وراءها */
         if Demo.on {
-            path = Demo.screen == "home" ? "/dashboard" : "/tasks"
+            switch Demo.screen {
+            case "home": path = "/dashboard"
+            case "majalis": path = "/majalis"
+            case "members": path = "/members"
+            case "prayer": path = "/prayer"
+            default: path = "/tasks"
+            }
             hasSession = true
             firstLoad = false
             return
@@ -100,6 +110,12 @@ final class Shell: NSObject, ObservableObject {
     func go(_ target: String) {
         var bare = target
         if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
+        if webOnly != nil && webOnly != bare { webOnly = nil }
+        var q: [String: String] = [:]
+        if let comps = URLComponents(string: Site.origin + target) {
+            for item in comps.queryItems ?? [] { q[item.name] = item.value ?? "" }
+        }
+        query = q
         path = bare
         let safe = target.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "")
         let js = "(function(){if(window.__appNav){window.__appNav('\(safe)');return true}return false})()"
@@ -109,6 +125,14 @@ final class Shell: NSObject, ObservableObject {
                 self.load(target)
             }
         }
+    }
+
+    /// صفحةُ الموقع لمسارٍ له شاشةٌ أصليّة — لإضافة المجالس وتعديلها مثلاً.
+    func goWeb(_ target: String) {
+        var bare = target
+        if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
+        go(target)
+        webOnly = bare
     }
 
     func retry() {
@@ -138,6 +162,7 @@ final class Shell: NSObject, ObservableObject {
 
     private func setPath(_ p: String) {
         if p != path { path = p }
+        if let w = webOnly, w != p { webOnly = nil }
         if !Site.isAppPage(p) {
             immersive = false
             if p == "/login" || p == "/" {

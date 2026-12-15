@@ -192,6 +192,8 @@ final class Repo: ObservableObject {
         store.wipe()
         snap = nil
         home = nil
+        majalis = nil
+        members = nil
         lastError = ""
         tick += 1
     }
@@ -253,6 +255,69 @@ final class Repo: ObservableObject {
         } catch {
             return false
         }
+    }
+
+    // MARK: - المجالس والأعضاء (المرحلة الرابعة)
+
+    @Published private(set) var majalis: MajalisData?
+    @Published private(set) var majalisError = ""
+    private var majalisAt = Date.distantPast
+    @Published private(set) var members: [MemberRow]?
+    @Published private(set) var membersError = ""
+    private var membersAt = Date.distantPast
+
+    private func loadCached() {
+        if majalis == nil, let saved = store.doc("majalis"),
+           let o = (try? JSONSerialization.jsonObject(with: saved.0)) as? JSON {
+            majalis = MajalisData.parse(o)
+        }
+        if members == nil, let saved = store.doc("members"),
+           let o = (try? JSONSerialization.jsonObject(with: saved.0)) as? JSON {
+            members = MemberRow.parseList(o)
+        }
+    }
+
+    func refreshMajalis() async {
+        loadCached()
+        if Demo.on { majalis = MajalisData.parse(Demo.majalis()); return }
+        let cookie = await Api.cookie()
+        do {
+            let (o, data) = try await Api.raw("/api/app/v1/majalis?limit=30", cookie: cookie)
+            store.saveDoc("majalis", data)
+            majalis = MajalisData.parse(o)
+            majalisAt = Date()
+            majalisError = ""
+        } catch {
+            majalisError = (error as? ApiError)?.message ?? "لا اتّصال"
+            if let e = error as? ApiError, e.signedOut { signedOut = true }
+        }
+    }
+
+    /// المجالسُ تُنشر في الأسبوع مرّاتٍ — فلا يُسأل الخادمُ في كلّ فتحةٍ للباب.
+    func refreshMajalisIfStale() async {
+        loadCached()
+        if Date().timeIntervalSince(majalisAt) > 60 { await refreshMajalis() }
+    }
+
+    func refreshMembers() async {
+        loadCached()
+        if Demo.on { members = MemberRow.parseList(Demo.members()); return }
+        let cookie = await Api.cookie()
+        do {
+            let (o, data) = try await Api.raw("/api/app/v1/members", cookie: cookie)
+            store.saveDoc("members", data)
+            members = MemberRow.parseList(o)
+            membersAt = Date()
+            membersError = ""
+        } catch {
+            membersError = (error as? ApiError)?.message ?? "لا اتّصال"
+            if let e = error as? ApiError, e.signedOut { signedOut = true }
+        }
+    }
+
+    func refreshMembersIfStale() async {
+        loadCached()
+        if Date().timeIntervalSince(membersAt) > 60 { await refreshMembers() }
     }
 
     // MARK: - ربطُ الحساب بجوجل (2.117)

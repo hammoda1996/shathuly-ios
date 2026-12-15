@@ -107,3 +107,39 @@ enum Demo {
         return o
     }
 }
+
+extension Demo {
+    static func majalis() -> JSON {
+        let cities: [JSON] = [
+            ["id": "c1", "name": "إسطنبول", "mine": true],
+            ["id": "c2", "name": "حلب"],
+            ["id": "c3", "name": "غازي عنتاب"],
+            ["id": "c4", "name": "عمّان"],
+        ]
+        let items: [JSON] = [
+            ["id": "m1", "city_id": "c1", "title": "مجلس الذكر الأسبوعيّ", "days": [4], "days_text": "كلّ خميس", "time_text": "بعد صلاة العشاء", "minutes": 1200, "place": "جامع الفاتح"],
+            ["id": "m2", "city_id": "c1", "title": "درس الشمائل", "days": [0, 3], "days_text": "الأحد والأربعاء", "time_text": "بعد المغرب", "minutes": 1080, "place": "قاعة الملتقى"],
+            ["id": "m3", "city_id": "c2", "title": "الحضرة", "days": [5], "days_text": "كلّ جمعة", "time_text": "بعد العصر", "minutes": 930, "place": "الجامع الكبير"],
+            ["id": "m4", "city_id": "c3", "title": "مجلس القرآن", "days": [1, 2, 3], "days_text": "الإثنين إلى الأربعاء", "time_text": "8:00 م", "minutes": 1200, "place": "مسجد الحيّ"],
+        ]
+        var o: JSON = [:]
+        o["cities"] = cities
+        o["majalis"] = items
+        return o
+    }
+
+    static func members() -> JSON {
+        let names = ["أحمد العلي", "محمود الحسن", "يوسف الشامي", "عمر الحلبي", "إبراهيم خليل", "خالد النجّار", "حسن الأيّوبي", "عبد الرحمن سعيد"]
+        let places = [("إسطنبول", "تركيا"), ("حلب", "سوريا"), ("غازي عنتاب", "تركيا"), ("عمّان", "الأردنّ")]
+        let jobs = ["طالب علم", "مهندس", "طبيب", "مدرّس"]
+        var list: [JSON] = []
+        for (i, n) in names.enumerated() {
+            let pl = places[i % places.count]
+            var m: JSON = ["id": "u\(i)", "full_name": n, "city": pl.0, "country": pl.1, "occupation": jobs[i % jobs.count]]
+            m["online"] = i % 3 == 0
+            m["is_admin"] = i == 1
+            list.append(m)
+        }
+        return ["members": list]
+    }
+}
