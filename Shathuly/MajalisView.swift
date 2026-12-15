@@ -271,6 +271,7 @@ func absURL(_ s: String) -> URL? {
 }
 
 /// نافذةُ المشاركة في النظام.
+@MainActor
 func share(_ text: String) {
     guard let top = Shell.topController() else { return }
     let vc = UIActivityViewController(activityItems: [text], applicationActivities: nil)
