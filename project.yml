@@ -14,6 +14,9 @@ packages:
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
     from: 11.0.0
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    from: 8.0.0
 targets:
   Shathuly:
     type: application
@@ -23,6 +26,8 @@ targets:
     dependencies:
       - package: Firebase
         product: FirebaseMessaging
+      - package: GoogleSignIn
+        product: GoogleSignIn
     scheme: {}
     settings:
       base:
@@ -35,4 +40,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Shathuly/Shathuly.entitlements
+        # معرّفُ تطبيق الآيفون عند جوجل (للدخول بحساب جوجل) — ليس سرّاً
+        GOOGLE_IOS_CLIENT_ID: ""
+        GOOGLE_REVERSED_CLIENT_ID: "com.shathuly.app.google"
         ENABLE_PREVIEWS: YES

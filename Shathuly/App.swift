@@ -16,6 +16,7 @@ struct ShathulyApp: App {
                 .environmentObject(repo)
                 .environmentObject(tasbih)
                 .environment(\.layoutDirection, .rightToLeft)
+                .onOpenURL { url in _ = SignIn.handle(url) }
                 .onAppear {
                     tasbih.attach(repo)
                     if Demo.on && Demo.screen == "tasbih" { tasbih.show() }

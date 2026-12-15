@@ -184,6 +184,14 @@ final class Shell: NSObject, ObservableObject {
         }
     }
 
+    /// ردُّ الدخول بجوجل أو آبل إلى صفحة الدخول (`window.__oauthResult`).
+    func oauthReply(_ result: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: result),
+              let json = String(data: data, encoding: .utf8)
+        else { return }
+        webView.evaluateJavaScript("window.__oauthResult && window.__oauthResult(\(json))")
+    }
+
     static func isOurs(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
         return host == Site.host || host.hasSuffix("." + Site.host)
@@ -209,7 +217,9 @@ final class Shell: NSObject, ObservableObject {
         immersive: function (on) { post('immersive', !!on); },
         grab: function (on) {},
         theme: function (t) { post('theme', String(t || '')); },
-        themeChoice: function (t) {}
+        themeChoice: function (t) {},
+        google: function () { post('google', ''); },
+        apple: function () { post('apple', ''); }
       };
     })();
     """
@@ -227,6 +237,10 @@ extension Shell: WKScriptMessageHandler {
             setPath(p)
         case "immersive":
             immersive = (body["arg"] as? Bool) ?? false
+        case "google", "apple":
+            /* الدخولُ بجوجل أو آبل من صفحة الدخول — والرمزُ يعود إليها */
+            SignIn.shared.reply = { [weak self] result in self?.oauthReply(result) }
+            if fn == "google" { SignIn.shared.google() } else { SignIn.shared.apple() }
         case "theme":
             dark = (body["arg"] as? String) == "dark"
         default:
