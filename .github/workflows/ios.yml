@@ -20,7 +20,7 @@ jobs:
   simulator:
     # أجهزةُ ماك الحديثة (arm64) مزدحمةٌ عند جيت هب فتُلغى المهمّة؛ أجهزةُ إنتل أوفر.
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -91,7 +91,7 @@ jobs:
   testflight:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.testflight)
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
