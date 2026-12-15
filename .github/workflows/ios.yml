@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      store:
+        description: "Also take App Store screenshots (iPhone Pro Max)"
+        type: boolean
+        default: false
       testflight:
         description: "Upload to TestFlight"
         type: boolean
@@ -76,6 +80,8 @@ jobs:
           }
           shoot "^iPhone 1[5-7] Pro$" iphone
           shoot "^iPad Pro" ipad
+          # صورُ المتجر: آبل تطلب الآيفون ٦٫٩ بوصة (Pro Max) — بطلبٍ وحده، فهي تطيل البناء
+          if [ "${{ inputs.store }}" = "true" ]; then shoot "^iPhone 1[6-7] Pro Max$" store-iphone; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
