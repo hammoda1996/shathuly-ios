@@ -799,7 +799,7 @@ struct VoiceNote: View {
                         if let c = await Api.cookie() { options["AVURLAssetHTTPHeaderFieldsKey"] = ["Cookie": c] }
                         player = AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: u, options: options)))
                     }
-                    player?.seek(to: .zero)
+                    await player?.seek(to: .zero)
                     player?.play()
                     playing = true
                     let secs = Double(max(ms, 1000)) / 1000
