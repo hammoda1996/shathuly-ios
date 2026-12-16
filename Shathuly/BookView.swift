@@ -99,19 +99,27 @@ final class Audio: ObservableObject {
     @Published private(set) var duration: Double = 0
     @Published private(set) var rate: Float = 1
     @Published private(set) var failed = ""
+    /// الصفحةُ التي يُفتح منها — صفحةُ المادّة أو الدرسُ المباشر.
+    @Published private(set) var page = ""
+    /// بثٌّ مباشر: لا مدّةَ له ولا يُحفظ موضعُه.
+    @Published private(set) var isLive = false
 
     private var player: AVPlayer?
     private var observer: Any?
     private var lastSaved: Double = 0
+    private var lastBeat = Date.distantPast
 
     var active: Bool { player != nil }
 
     /// يفتح تسجيلاً (أو يُبقي الجاريَ إن كان هو نفسَه).
-    func open(id: String, title: String, url: URL, from seconds: Int, cookie: String?) {
+    func open(id: String, title: String, url: URL, from seconds: Int, cookie: String?,
+              page: String = "", live: Bool = false) {
         if itemId == id, player != nil { return }
         stop()
         itemId = id
         self.title = title
+        self.page = page.isEmpty ? "/library/\(id)" : page
+        isLive = live
         failed = ""
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -169,6 +177,8 @@ final class Audio: ObservableObject {
         duration = 0
         itemId = ""
         title = ""
+        page = ""
+        isLive = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -180,11 +190,16 @@ final class Audio: ObservableObject {
         let nowPlaying = p.timeControlStatus == .playing
         if nowPlaying != playing && p.timeControlStatus != .waitingToPlayAtSpecifiedRate { playing = nowPlaying }
         if abs(current - lastSaved) > 20 { save() }
+        /* حضورُ الدرس المباشر — نبضةٌ كلَّ دقيقةٍ ما دام يُسمع */
+        if isLive && playing && Date().timeIntervalSince(lastBeat) > 60 {
+            lastBeat = Date()
+            Task { _ = try? await Net.send("POST", "/api/live/attend") }
+        }
         info()
     }
 
     private func save() {
-        guard !itemId.isEmpty, current > 5 else { return }
+        guard !itemId.isEmpty, !isLive, current > 5 else { return }
         lastSaved = current
         let id = itemId, s = Int(current)
         Task { await ReadProgress.save(id, seconds: s) }
@@ -247,10 +262,10 @@ struct NowPlayingBar: View {
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(p.primary))
             }
-            Button { shell.go("/library/\(audio.itemId)") } label: {
+            Button { shell.go(audio.page) } label: {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("🎧 " + audio.title).font(.system(size: 13, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
-                    Text("\(Audio.clock(audio.current)) / \(Audio.clock(audio.duration))")
+                    Text((audio.isLive ? "🔴 " : "🎧 ") + audio.title).font(.system(size: 13, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                    Text(audio.isLive ? "الدرس المباشر" : "\(Audio.clock(audio.current)) / \(Audio.clock(audio.duration))")
                         .font(.system(size: 11)).foregroundColor(p.b500)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -60,6 +60,8 @@ enum Native: Equatable {
     case book(String)
     /// داخلُ المحادثة (المرحلة التاسعة).
     case thread(String)
+    /// الدرسُ المباشر (المرحلة العاشرة).
+    case live
 
     static func of(_ path: String) -> Native? {
         switch path {
@@ -75,6 +77,7 @@ enum Native: Equatable {
         case "/khalwa": return .khalwa
         case "/rules": return .rules
         case "/profile": return .profile
+        case "/live": return .live
         default:
             if let id = idAfter("/members/", in: path) { return .member(id) }
             if let id = idAfter("/library/", in: path) { return .book(id) }
@@ -157,13 +160,15 @@ struct RootView: View {
                     case .thread(let id):
                         ChatView(conversationId: id)
                             .id(id)
+                    case .live:
+                        LiveView()
                     case nil:
                         EmptyView()
                     }
                 }
                 .environment(\.palette, Palette(dark: shell.dark))
                 /* تسجيلٌ يُسمع وصفحتُه غيرُ ظاهرة */
-                if audio.active && showBar && shell.path != "/library/\(audio.itemId)" {
+                if audio.active && showBar && shell.path != audio.page {
                     NowPlayingBar()
                         .environment(\.palette, Palette(dark: shell.dark))
                 }

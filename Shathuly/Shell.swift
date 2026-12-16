@@ -92,6 +92,7 @@ final class Shell: NSObject, ObservableObject {
             case "profile": path = "/profile"
             case "book": path = "/library/" + Demo.bookId
             case "thread": path = "/chat/" + Demo.threadId
+            case "live": path = "/live"
             default: path = "/tasks"
             }
             hasSession = true
