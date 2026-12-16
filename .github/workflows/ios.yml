@@ -72,7 +72,7 @@ jobs:
               xcrun simctl terminate "$udid" com.shathuly.app || true
               sleep 2
               xcrun simctl launch "$udid" com.shathuly.app -demo -screen "$screen"
-              sleep 12
+              sleep ${{ inputs.store && 25 || 12 }}
               n=1; while [ -f "shots/$label-$screen-$n.png" ]; do n=$((n+1)); done
               xcrun simctl io "$udid" screenshot "shots/$label-$screen-$n.png"
             done
