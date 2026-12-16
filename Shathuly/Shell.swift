@@ -89,6 +89,7 @@ final class Shell: NSObject, ObservableObject {
             case "member": path = "/members/" + Demo.memberId
             case "notify": path = "/notifications"
             case "rules": path = "/rules"
+            case "profile": path = "/profile"
             default: path = "/tasks"
             }
             hasSession = true
@@ -148,6 +149,23 @@ final class Shell: NSObject, ObservableObject {
         } else {
             go("/dashboard")
         }
+    }
+
+    /// الخروجُ من الحساب — من داخل صفحة الموقع لتُمحى كعكةُ الجلسة في خزانتها،
+    /// ثمّ صفحةُ الدخول. ويُنسى رمزُ الجهاز قبله فلا تصله إشعاراتُ صاحب الحساب.
+    func signOut() {
+        Task {
+            await Push.forget()
+            let js = "fetch('/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'}).catch(function(){}).then(function(){location.href='/login'})"
+            webView.evaluateJavaScript(js) { [weak self] _, error in
+                if error != nil { self?.load("/login") }
+            }
+        }
+    }
+
+    /// بعد حذف الحساب — الجلسةُ مُحيت في الخادم، فتُفتح الصفحةُ الأولى.
+    func afterDelete() {
+        load("/")
     }
 
     func retry() {

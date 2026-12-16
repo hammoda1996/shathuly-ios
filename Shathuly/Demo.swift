@@ -211,3 +211,16 @@ extension Demo {
         ])
     }
 }
+
+extension Demo {
+    /// ملفُّ «حسابي» صوريّاً — للتصوير.
+    static func profile() -> JSON {
+        [
+            "id": "me", "full_name": "محمد الخير", "email": "demo@example.com", "phone": "+90 555 000 00 00",
+            "birth_date": "1990-05-01", "nationality": "سوري", "country": "تركيا", "city": "إسطنبول",
+            "occupation": "مهندس", "study_level": "بكالوريوس", "marital_status": "متزوج",
+            "bio": "اللهمّ اجعلنا من الذاكرين.", "khalwa": false, "joined_year": 2016, "hifz_juz": 10,
+            "role": "member", "ijaza_files": [String](),
+        ]
+    }
+}

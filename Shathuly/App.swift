@@ -53,6 +53,8 @@ enum Native: Equatable {
     case home, awrad, majalis, members, prayer, library, chat
     /// الصفحاتُ الفرعيّة (المرحلة السادسة): صفحةُ العضو والتنبيهاتُ والبحثُ والخلوةُ والقوانين.
     case member(String), notify, search, khalwa, rules
+    /// «حسابي» (المرحلة السابعة).
+    case profile
 
     static func of(_ path: String) -> Native? {
         switch path {
@@ -67,6 +69,7 @@ enum Native: Equatable {
         case "/search": return .search
         case "/khalwa": return .khalwa
         case "/rules": return .rules
+        case "/profile": return .profile
         default:
             if let id = idAfter("/members/", in: path) { return .member(id) }
             return nil
@@ -136,6 +139,8 @@ struct RootView: View {
                         KhalwaView()
                     case .rules:
                         RulesView()
+                    case .profile:
+                        ProfileView()
                     case nil:
                         EmptyView()
                     }

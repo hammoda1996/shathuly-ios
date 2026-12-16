@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - قطعُ الصفحات الفرعيّة — رأسٌ بزرّ رجوع، وأقسامٌ، وسطورُ «اسمٌ: قيمة»
 
@@ -173,5 +174,67 @@ enum Net {
     static func message(_ e: Error) -> String {
         let m = (e as? ApiError)?.message ?? ""
         return m.isEmpty ? "تعذّر الاتّصال — حاول مرّةً أخرى" : m
+    }
+
+    /// رفعُ ملفٍّ واحدٍ في حقل `file` — كما يرفع الموقعُ الصورةَ والإجازات.
+    static func upload(_ path: String, data: Data, filename: String, mime: String) async throws -> JSON {
+        guard let url = URL(string: Site.origin + path) else { throw ApiError(code: 0, message: "لا اتّصال") }
+        let boundary = "Boundary-\(UUID().uuidString)"
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 90
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("ShathulyNative " + Site.userAgentTag, forHTTPHeaderField: "User-Agent")
+        if let c = await Api.cookie() { req.setValue(c, forHTTPHeaderField: "Cookie") }
+        var body = Data()
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".utf8))
+        body.append(Data("Content-Type: \(mime)\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        req.httpBody = body
+        let result: (Data, URLResponse)
+        do {
+            result = try await URLSession.shared.data(for: req)
+        } catch {
+            throw ApiError(code: 0, message: "لا اتّصال")
+        }
+        let code = (result.1 as? HTTPURLResponse)?.statusCode ?? 0
+        let json = ((try? JSONSerialization.jsonObject(with: result.0)) as? JSON) ?? [:]
+        if code < 200 || code >= 300 { throw ApiError(code: code, message: json.str("error")) }
+        return json
+    }
+}
+
+/// تصغيرُ الصور قبل رفعها.
+enum Pic {
+    /// مربّعٌ من وسط الصورة — للصورة الشخصيّة.
+    static func square(_ img: UIImage, side: CGFloat = 1024) -> Data? {
+        let w = img.size.width, h = img.size.height
+        let s = min(w, h)
+        guard s > 0 else { return nil }
+        let k = side / s
+        let dw = w * k, dh = h * k
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        let out = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { _ in
+            img.draw(in: CGRect(x: (side - dw) / 2, y: (side - dh) / 2, width: dw, height: dh))
+        }
+        return out.jpegData(compressionQuality: 0.85)
+    }
+
+    /// الصورةُ كاملةً بأطولِ ضلعٍ لا يزيد على `side` — لصور الإجازات.
+    static func shrink(_ img: UIImage, side: CGFloat = 2000) -> Data? {
+        let w = img.size.width, h = img.size.height
+        guard w > 0, h > 0 else { return nil }
+        let k = min(1, side / max(w, h))
+        let size = CGSize(width: (w * k).rounded(), height: (h * k).rounded())
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        let out = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
+            img.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return out.jpegData(compressionQuality: 0.85)
     }
 }
