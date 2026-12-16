@@ -168,6 +168,11 @@ final class Shell: NSObject, ObservableObject {
         load("/")
     }
 
+    /// صفحةٌ أصليّةٌ ملأت الشاشة (قارئُ الكتاب) — فيُخفى الشريط.
+    func setImmersive(_ on: Bool) {
+        immersive = on
+    }
+
     func retry() {
         offline = false
         if webView.url == nil {

@@ -55,6 +55,8 @@ enum Native: Equatable {
     case member(String), notify, search, khalwa, rules
     /// «حسابي» (المرحلة السابعة).
     case profile
+    /// صفحةُ المادّة في المكتبة (المرحلة الثامنة).
+    case book(String)
 
     static func of(_ path: String) -> Native? {
         switch path {
@@ -72,6 +74,7 @@ enum Native: Equatable {
         case "/profile": return .profile
         default:
             if let id = idAfter("/members/", in: path) { return .member(id) }
+            if let id = idAfter("/library/", in: path) { return .book(id) }
             return nil
         }
     }
@@ -90,6 +93,7 @@ enum Native: Equatable {
 struct RootView: View {
     @EnvironmentObject private var shell: Shell
     @EnvironmentObject private var repo: Repo
+    @ObservedObject private var audio = Audio.shared
 
     /// الشاشةُ الأصليّةُ المعروضة — لمن في جهازه جلسة.
     private var native: Native? {
@@ -141,11 +145,18 @@ struct RootView: View {
                         RulesView()
                     case .profile:
                         ProfileView()
+                    case .book(let id):
+                        BookView(itemId: id)
                     case nil:
                         EmptyView()
                     }
                 }
                 .environment(\.palette, Palette(dark: shell.dark))
+                /* تسجيلٌ يُسمع وصفحتُه غيرُ ظاهرة */
+                if audio.active && showBar && shell.path != "/library/\(audio.itemId)" {
+                    NowPlayingBar()
+                        .environment(\.palette, Palette(dark: shell.dark))
+                }
                 if showBar {
                     TabBar(
                         tabs: tabs,
