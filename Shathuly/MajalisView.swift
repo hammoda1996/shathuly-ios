@@ -449,42 +449,55 @@ struct MajalisRemind: View {
     var body: some View {
         Group {
             if loaded && (always || !cityId.isEmpty) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle(isOn: Binding(get: { on }, set: { v in Task { await save(on: v, before: nil) } })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("🔔 ذكّرني بمجالس مدينتي" + (city.isEmpty ? "" : " (\(city))"))
-                                .font(.system(size: 14, weight: .bold)).foregroundColor(p.b800)
-                            Text(cityId.isEmpty
-                                 ? (city.isEmpty ? "حدّد مدينتك في «حسابي» أوّلاً." : "لا مجالسَ مسجّلةٌ لمدينتك بعد — ويصلك التذكيرُ حين تُضاف.")
-                                 : "يصلك إشعارٌ قبل كلّ مجلسٍ في مدينتك — ومن كان بعد صلاةٍ فبوقتها في مدينتك.")
-                                .font(.system(size: 11.5)).foregroundColor(p.b500)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .tint(p.primary)
-                    .disabled(busy || city.isEmpty)
-                    if on {
-                        ScrollView(.horizontal, showsIndicators: false) {
+                /* سطرٌ واحدٌ صغير (بطلب صاحب الملتقى): مفتاحُه، ووقتُه قائمةٌ منسدلة */
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Button { Task { await save(on: !on, before: nil) } } label: {
                             HStack(spacing: 6) {
-                                ForEach(choices, id: \.self) { m in
-                                    Button { Task { await save(on: nil, before: m) } } label: {
-                                        FilterChip(label: label(m), on: before == m, icon: "")
-                                    }
-                                    .disabled(busy)
-                                }
+                                Image(systemName: on ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 17))
+                                    .foregroundColor(on ? p.primary : p.b400)
+                                Text("🔔 ذكّرني بمجالس مدينتي")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundColor(p.b800)
+                                    .lineLimit(1)
                             }
                         }
+                        .buttonStyle(.plain)
+                        .disabled(busy || city.isEmpty)
+                        Spacer(minLength: 4)
+                        if on {
+                            Menu {
+                                ForEach(choices, id: \.self) { m in
+                                    Button(label(m)) { Task { await save(on: nil, before: m) } }
+                                }
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text(label(before)).font(.system(size: 12, weight: .semibold))
+                                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                                }
+                                .foregroundColor(p.b700)
+                                .padding(.horizontal, 9).padding(.vertical, 5)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
+                            }
+                            .disabled(busy)
+                        }
+                    }
+                    if always && cityId.isEmpty {
+                        Text(city.isEmpty ? "حدّد مدينتك في «حسابي» أوّلاً." : "لا مجالسَ مسجّلةٌ لمدينتك بعد.")
+                            .font(.system(size: 11)).foregroundColor(p.b500)
                     }
                     if !error.isEmpty {
-                        Text(error).font(.system(size: 12)).foregroundColor(p.errFg)
+                        Text(error).font(.system(size: 11)).foregroundColor(p.errFg)
                     }
                 }
-                .padding(always ? 0 : 14)
+                .padding(.horizontal, always ? 0 : 12)
+                .padding(.vertical, always ? 0 : 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(always ? Color.clear : p.surface)
-                        .shadow(color: always ? .clear : p.shadow, radius: 6, x: 0, y: 2)
+                        .shadow(color: always ? .clear : p.shadow, radius: 4, x: 0, y: 1)
                 )
             }
         }
