@@ -147,7 +147,8 @@ struct LibraryView: View {
             .prefix(3)
         if !resume.isEmpty && plain {
             Text("تابعْ ما بدأت").font(.system(size: 14, weight: .bold)).foregroundColor(p.b700).padding(.top, 6)
-            ForEach(Array(resume)) { card($0) }
+            /* معرّفٌ مستقلٌّ في «تابعْ ما بدأت» — فالمادّةُ نفسُها في بابها أيضاً، وتكرارُ المعرّف يُخفيها هناك */
+            ForEach(resume.map { ("resume-" + $0.id, $0) }, id: \.0) { card($0.1) }
         }
 
         let list = filtered(lib)
