@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 @main
@@ -57,6 +58,8 @@ enum Native: Equatable {
     case profile
     /// صفحةُ المادّة في المكتبة (المرحلة الثامنة).
     case book(String)
+    /// داخلُ المحادثة (المرحلة التاسعة).
+    case thread(String)
 
     static func of(_ path: String) -> Native? {
         switch path {
@@ -75,6 +78,7 @@ enum Native: Equatable {
         default:
             if let id = idAfter("/members/", in: path) { return .member(id) }
             if let id = idAfter("/library/", in: path) { return .book(id) }
+            if let id = idAfter("/chat/", in: path) { return .thread(id) }
             return nil
         }
     }
@@ -94,6 +98,8 @@ struct RootView: View {
     @EnvironmentObject private var shell: Shell
     @EnvironmentObject private var repo: Repo
     @ObservedObject private var audio = Audio.shared
+    /// لوحةُ المفاتيح ظاهرة — فيُخفى الشريطُ السفليّ تحت الشاشات الأصليّة.
+    @State private var keyboard = false
 
     /// الشاشةُ الأصليّةُ المعروضة — لمن في جهازه جلسة.
     private var native: Native? {
@@ -109,6 +115,7 @@ struct RootView: View {
     /// ولا في قارئٍ ملأ الشاشة.
     private var showBar: Bool {
         Site.isAppPage(shell.path) && !Site.isChatThread(shell.path) && !shell.immersive
+            && !(keyboard && native != nil)
     }
 
     var body: some View {
@@ -147,6 +154,9 @@ struct RootView: View {
                         ProfileView()
                     case .book(let id):
                         BookView(itemId: id)
+                    case .thread(let id):
+                        ChatView(conversationId: id)
+                            .id(id)
                     case nil:
                         EmptyView()
                     }
@@ -167,7 +177,8 @@ struct RootView: View {
                     .transition(.move(edge: .bottom))
                 }
             }
-            .ignoresSafeArea(.keyboard)
+            /* صفحةُ الموقع تتدبّر لوحةَ المفاتيح بنفسها، والشاشاتُ الأصليّةُ ترتفع فوقها */
+            .ignoresSafeArea(native == nil ? .keyboard : [])
             .animation(.easeOut(duration: 0.18), value: showBar)
 
             if shell.firstLoad && native == nil {
@@ -184,6 +195,12 @@ struct RootView: View {
         .onChange(of: repo.signedOut) { out in
             /* أخرجه الخادمُ من حسابه — فصفحةُ الموقع تأخذه إلى الدخول */
             if out && shell.hasSession { shell.retry() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboard = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboard = false
         }
         .preferredColorScheme(shell.dark ? .dark : .light)
     }
