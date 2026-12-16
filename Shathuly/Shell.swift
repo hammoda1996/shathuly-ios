@@ -84,6 +84,8 @@ final class Shell: NSObject, ObservableObject {
             case "majalis": path = "/majalis"
             case "members": path = "/members"
             case "prayer": path = "/prayer"
+            case "library": path = "/library"
+            case "chat": path = "/chat"
             default: path = "/tasks"
             }
             hasSession = true

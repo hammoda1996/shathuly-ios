@@ -50,7 +50,7 @@ struct ShathulyApp: App {
 
 /// الشاشاتُ الأصليّة — وما سواها صفحاتُ الموقع.
 enum Native {
-    case home, awrad, majalis, members, prayer
+    case home, awrad, majalis, members, prayer, library, chat
 
     static func of(_ path: String) -> Native? {
         switch path {
@@ -59,6 +59,8 @@ enum Native {
         case "/majalis": return .majalis
         case "/members": return .members
         case "/prayer": return .prayer
+        case "/library": return .library
+        case "/chat": return .chat
         default: return nil
         }
     }
@@ -103,6 +105,10 @@ struct RootView: View {
                         MembersView()
                     case .prayer:
                         PrayerView()
+                    case .library:
+                        LibraryView()
+                    case .chat:
+                        ChatListView()
                     case nil:
                         EmptyView()
                     }

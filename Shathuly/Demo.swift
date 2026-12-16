@@ -143,3 +143,54 @@ extension Demo {
         return ["members": list]
     }
 }
+
+extension Demo {
+    static func library() -> JSON {
+        let rows: [(String, String, String, String, Int)] = [
+            ("الحكم العطائيّة", "ابن عطاء الله السكندريّ", "التصوّف", "pdf", 0),
+            ("شرح الوظيفة", "الشيخ", "الأوراد", "text", 0),
+            ("مجلس الذكر — تسجيل", "الملتقى", "الدروس", "audio", 0),
+            ("لطائف المنن", "ابن عطاء الله", "التصوّف", "pdf", 0),
+            ("سورة الفاتحة", "", "القرآن الكريم", "text", 1),
+            ("سورة البقرة", "", "القرآن الكريم", "text", 2),
+            ("سورة يس", "", "القرآن الكريم", "text", 36),
+        ]
+        var items: [JSON] = []
+        for (i, r) in rows.enumerated() {
+            var it: JSON = ["id": "l\(i)", "title": r.0, "author": r.1, "category": r.2, "kind": r.3, "hits": 40 - i * 3, "size_bytes": 2_400_000 - i * 100_000]
+            if r.4 > 0 { it["quran_sura"] = r.4 }
+            if i == 0 { it["progress_page"] = 37; it["progress_at"] = Clock.stamp(Date().addingTimeInterval(-3600)); it["favorite"] = true }
+            items.append(it)
+        }
+        return ["categories": ["التصوّف", "الأوراد", "الدروس", "القرآن الكريم"], "items": items]
+    }
+}
+
+extension Demo {
+    static func conversations() -> JSON {
+        let rows: [(String, String, String, String, Int, Bool)] = [
+            ("room", "الساحة العامة", "", "بارك الله فيكم، موعد المجلس الليلة بعد العشاء", 3, false),
+            ("dm", "", "أحمد العلي", "جزاك الله خيراً على الكتاب", 1, true),
+            ("room", "مذاكرة الحِكَم", "", "الحكمة الحادية عشرة غداً إن شاء الله", 0, false),
+            ("dm", "", "يوسف الشامي", "وعليكم السلام ورحمة الله", 0, false),
+        ]
+        var list: [JSON] = []
+        for (i, r) in rows.enumerated() {
+            var c: JSON = ["id": "c\(i)", "type": r.0, "title": r.1, "other_name": r.2, "last_message": r.3, "unread": r.4]
+            c["other_online"] = r.5
+            c["last_at"] = Clock.stamp(Date().addingTimeInterval(TimeInterval(-600 * (i * i + 1))))
+            list.append(c)
+        }
+        return ["conversations": list]
+    }
+
+    static func rooms() -> JSON {
+        let list: [JSON] = [
+            ["id": "c0", "title": "الساحة العامة", "members_count": 312, "is_member": true],
+            ["id": "c2", "title": "مذاكرة الحِكَم", "members_count": 48, "is_member": true, "approval": true],
+            ["id": "r3", "title": "حلقة التجويد", "members_count": 27, "approval": true],
+            ["id": "r4", "title": "أخبار المجالس", "members_count": 190],
+        ]
+        return ["rooms": list]
+    }
+}

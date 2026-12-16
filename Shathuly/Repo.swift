@@ -194,6 +194,9 @@ final class Repo: ObservableObject {
         home = nil
         majalis = nil
         members = nil
+        library = nil
+        conversations = nil
+        rooms = nil
         lastError = ""
         tick += 1
     }
@@ -318,6 +321,89 @@ final class Repo: ObservableObject {
     func refreshMembersIfStale() async {
         loadCached()
         if Date().timeIntervalSince(membersAt) > 60 { await refreshMembers() }
+    }
+
+    // MARK: - المكتبة
+
+    @Published private(set) var library: LibraryData?
+    @Published private(set) var libraryError = ""
+    private var libraryAt = Date.distantPast
+
+    func refreshLibrary() async {
+        if library == nil, let saved = store.doc("library"),
+           let o = (try? JSONSerialization.jsonObject(with: saved.0)) as? JSON {
+            library = LibraryData.parse(o)
+        }
+        if Demo.on { library = LibraryData.parse(Demo.library()); return }
+        let cookie = await Api.cookie()
+        do {
+            let (o, data) = try await Api.raw("/api/app/v1/library", cookie: cookie)
+            store.saveDoc("library", data)
+            library = LibraryData.parse(o)
+            libraryAt = Date()
+            libraryError = ""
+        } catch {
+            libraryError = (error as? ApiError)?.message ?? "لا اتّصال"
+            if let e = error as? ApiError, e.signedOut { signedOut = true }
+        }
+    }
+
+    /// الكتبُ تُضاف في الشهر مرّاتٍ — فلا يُسأل الخادمُ في كلّ فتحةٍ للباب.
+    func refreshLibraryIfStale() async {
+        if library == nil || Date().timeIntervalSince(libraryAt) > 60 { await refreshLibrary() }
+    }
+
+    /// حفظُ مادّةٍ في المحفوظة أو إخراجُها — يظهر في الحال، ويُردّ إن أخفق.
+    func setFavorite(_ id: String, _ on: Bool) async {
+        guard var lib = library, let i = lib.items.firstIndex(where: { $0.id == id }) else { return }
+        lib.items[i].favorite = on
+        library = lib
+        if Demo.on { return }
+        let cookie = await Api.cookie()
+        do {
+            _ = try await Api.call("POST", "/api/app/v1/library", body: ["id": id, "favorite": on], cookie: cookie)
+        } catch {
+            if var back = library, let j = back.items.firstIndex(where: { $0.id == id }) {
+                back.items[j].favorite = !on
+                library = back
+            }
+        }
+    }
+
+    // MARK: - المحادثات
+
+    @Published private(set) var conversations: [Conversation]?
+    @Published private(set) var rooms: [Room]?
+    @Published private(set) var chatError = ""
+
+    func refreshChat() async {
+        if conversations == nil, let saved = store.doc("conversations"),
+           let o = (try? JSONSerialization.jsonObject(with: saved.0)) as? JSON {
+            conversations = Conversation.parseList(o)
+        }
+        if rooms == nil, let saved = store.doc("rooms"),
+           let o = (try? JSONSerialization.jsonObject(with: saved.0)) as? JSON {
+            rooms = Room.parseList(o)
+        }
+        if Demo.on {
+            conversations = Conversation.parseList(Demo.conversations())
+            rooms = Room.parseList(Demo.rooms())
+            return
+        }
+        let cookie = await Api.cookie()
+        let convs = try? await Api.raw("/api/chat/conversations", cookie: cookie)
+        let rms = try? await Api.raw("/api/chat/rooms", cookie: cookie)
+        if let convs {
+            store.saveDoc("conversations", convs.1)
+            conversations = Conversation.parseList(convs.0)
+            chatError = ""
+        } else if conversations == nil {
+            chatError = "لا اتّصال"
+        }
+        if let rms {
+            store.saveDoc("rooms", rms.1)
+            rooms = Room.parseList(rms.0)
+        }
     }
 
     // MARK: - ربطُ الحساب بجوجل (2.117)
