@@ -194,3 +194,20 @@ extension Demo {
         return ["rooms": list]
     }
 }
+
+extension Demo {
+    static let memberId = "00000000-0000-4000-8000-000000000001"
+
+    /// صفحةُ عضوٍ صوريّة — للتصوير.
+    static func member() -> MemberProfile {
+        MemberProfile.parse([
+            "id": memberId, "full_name": "أحمد العلي", "city": "إسطنبول", "country": "تركيا",
+            "nationality": "سوريّ", "occupation": "طالب علم", "occupation_details": "يدرس في كلّيّة الشريعة",
+            "marital_status": "متزوّج", "khalwa": true, "age": 31, "study_level": "إجازة جامعيّة",
+            "study_major": "الشريعة", "specialty": "الفقه الشافعيّ", "hifz_label": "خمسة عشر جزءاً",
+            "joined_year": 2015, "books_studied": "الحكم العطائيّة، والرسالة القشيريّة",
+            "bio": "اللهمّ اجعلنا من الذاكرين الشاكرين.", "online": true,
+            "created_at": "2024-03-10T09:00:00.000Z",
+        ])
+    }
+}

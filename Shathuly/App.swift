@@ -49,8 +49,10 @@ struct ShathulyApp: App {
 }
 
 /// الشاشاتُ الأصليّة — وما سواها صفحاتُ الموقع.
-enum Native {
+enum Native: Equatable {
     case home, awrad, majalis, members, prayer, library, chat
+    /// الصفحاتُ الفرعيّة (المرحلة السادسة): صفحةُ العضو والتنبيهاتُ والبحثُ والخلوةُ والقوانين.
+    case member(String), notify, search, khalwa, rules
 
     static func of(_ path: String) -> Native? {
         switch path {
@@ -61,8 +63,23 @@ enum Native {
         case "/prayer": return .prayer
         case "/library": return .library
         case "/chat": return .chat
-        default: return nil
+        case "/notifications": return .notify
+        case "/search": return .search
+        case "/khalwa": return .khalwa
+        case "/rules": return .rules
+        default:
+            if let id = idAfter("/members/", in: path) { return .member(id) }
+            return nil
         }
+    }
+
+    /// معرّفٌ بعد بادئة — `/members/<uuid>` — وإلّا فلا.
+    static func idAfter(_ prefix: String, in path: String) -> String? {
+        guard path.hasPrefix(prefix) else { return nil }
+        var rest = String(path.dropFirst(prefix.count))
+        if rest.hasSuffix("/") { rest.removeLast() }
+        let ok = rest.count == 36 && rest.allSatisfy { $0.isHexDigit || $0 == "-" }
+        return ok ? rest : nil
     }
 }
 
@@ -109,6 +126,16 @@ struct RootView: View {
                         LibraryView()
                     case .chat:
                         ChatListView()
+                    case .member(let id):
+                        MemberView(memberId: id)
+                    case .notify:
+                        NotifyView()
+                    case .search:
+                        SearchView()
+                    case .khalwa:
+                        KhalwaView()
+                    case .rules:
+                        RulesView()
                     case nil:
                         EmptyView()
                     }

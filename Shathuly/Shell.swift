@@ -86,6 +86,9 @@ final class Shell: NSObject, ObservableObject {
             case "prayer": path = "/prayer"
             case "library": path = "/library"
             case "chat": path = "/chat"
+            case "member": path = "/members/" + Demo.memberId
+            case "notify": path = "/notifications"
+            case "rules": path = "/rules"
             default: path = "/tasks"
             }
             hasSession = true
@@ -135,6 +138,16 @@ final class Shell: NSObject, ObservableObject {
         if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
         go(target)
         webOnly = bare
+    }
+
+    /// رجوعٌ من صفحةٍ فرعيّة — بتاريخ الموقع (فالانتقالُ إليها كان بموجّهه)،
+    /// وإلّا فإلى الرئيسيّة.
+    func back() {
+        if !Demo.on && webView.canGoBack {
+            webView.goBack()
+        } else {
+            go("/dashboard")
+        }
     }
 
     func retry() {
