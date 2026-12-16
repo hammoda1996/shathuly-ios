@@ -506,11 +506,11 @@ struct MajalisRemind: View {
 
     private func label(_ m: Int) -> String {
         switch m {
-        case 30: return "قبله بنصف ساعة"
-        case 60: return "قبله بساعة"
-        case 120: return "قبله بساعتين"
-        case 180: return "قبله بثلاث ساعات"
-        default: return "قبله بـ\(m) دقيقة"
+        case 30: return "قبل نصف ساعة"
+        case 60: return "قبل ساعة"
+        case 120: return "قبل ساعتين"
+        case 180: return "قبل ثلاث ساعات"
+        default: return "قبل \(m) دقيقة"
         }
     }
 
