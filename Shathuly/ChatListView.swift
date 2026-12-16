@@ -79,11 +79,11 @@ struct ChatListView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("المحادثات").font(.system(size: 22, weight: .bold)).foregroundColor(p.b800)
+                    Text("المحادثات").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
                     Spacer()
                     if canRooms {
                         Button("+ غرفة جديدة") { shell.goWeb("/chat") }
-                            .font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
+                            .font(.app(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
                             .padding(.horizontal, 12).padding(.vertical, 7)
                     }
                 }
@@ -126,16 +126,16 @@ struct ChatListView: View {
         Button { Task { await openSheikh() } } label: {
             HStack(spacing: 12) {
                 Image(systemName: "shield")
-                    .font(.system(size: 18))
+                    .font(.app(size: 18))
                     .foregroundColor(p.gold600)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(p.gold500.opacity(0.15)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("مراسلة الشيخ").font(.system(size: 15, weight: .semibold)).foregroundColor(p.b800)
-                    Text("محادثة خاصة مع الشيخ للسؤال والمتابعة").font(.system(size: 12)).foregroundColor(p.b500)
+                    Text("مراسلة الشيخ").font(.app(size: 15, weight: .semibold)).foregroundColor(p.b800)
+                    Text("محادثة خاصة مع الشيخ للسؤال والمتابعة").font(.app(size: 12)).foregroundColor(p.b500)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(sheikhBusy ? "..." : "فتح ›").font(.system(size: 12, weight: .semibold)).foregroundColor(p.gold600)
+                Text(sheikhBusy ? "..." : "فتح ›").font(.app(size: 12, weight: .semibold)).foregroundColor(p.gold600)
             }
             .padding(16)
             .card()
@@ -151,7 +151,7 @@ struct ChatListView: View {
             ForEach(Array(["محادثاتي", "الغرف"].enumerated()), id: \.offset) { i, label in
                 Button { tab = i } label: {
                     Text(label)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(size: 14, weight: .semibold))
                         .foregroundColor(tab == i ? p.b700 : p.b500)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
@@ -179,7 +179,7 @@ struct ChatListView: View {
                 }
                 if list.isEmpty {
                     Text("لا توجد محادثات بعد. ابدأ من صفحة الأعضاء.")
-                        .font(.system(size: 13)).foregroundColor(p.b500)
+                        .font(.app(size: 13)).foregroundColor(p.b500)
                         .frame(maxWidth: .infinity).padding(32)
                 }
             }
@@ -192,7 +192,7 @@ struct ChatListView: View {
     private func roomIcon(_ url: String, size: CGFloat) -> some View {
         Group {
             if url.isEmpty {
-                Text("#").font(.system(size: size * 0.4, weight: .bold)).foregroundColor(p.gold600)
+                Text("#").font(.app(size: size * 0.4, weight: .bold)).foregroundColor(p.gold600)
                     .frame(width: size, height: size)
                     .background(Circle().fill(p.sand100))
             } else {
@@ -214,17 +214,17 @@ struct ChatListView: View {
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(c.name).font(.system(size: 14.5, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
+                            Text(c.name).font(.app(size: 14.5, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
                             Spacer(minLength: 0)
                             if let at = c.lastAt {
-                                Text(Clock.ago(at)).font(.system(size: 10)).foregroundColor(p.b400)
+                                Text(Clock.ago(at)).font(.app(size: 10)).foregroundColor(p.b400)
                             }
                         }
                         Text(c.lastMessage.isEmpty ? "لا توجد رسائل بعد" : c.lastMessage)
-                            .font(.system(size: 12)).foregroundColor(p.b500).lineLimit(1)
+                            .font(.app(size: 12)).foregroundColor(p.b500).lineLimit(1)
                     }
                     if c.unread > 0 {
-                        Text("\(c.unread)").font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+                        Text("\(c.unread)").font(.app(size: 10, weight: .bold)).foregroundColor(.white)
                             .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
                             .background(Capsule().fill(p.primary))
                     }
@@ -236,10 +236,10 @@ struct ChatListView: View {
             Rectangle().fill(p.b50).frame(width: 1)
             VStack(spacing: 4) {
                 Button(c.isRoom ? "مغادرة" : "إزالة") { leaving = c }
-                    .font(.system(size: 10.5, weight: .semibold)).foregroundColor(p.b500)
+                    .font(.app(size: 10.5, weight: .semibold)).foregroundColor(p.b500)
                 if isAdmin {
                     Button("حذف") { removing = (c.id, c.name, c.isRoom) }
-                        .font(.system(size: 10.5, weight: .semibold)).foregroundColor(p.errFg)
+                        .font(.app(size: 10.5, weight: .semibold)).foregroundColor(p.errFg)
                 }
             }
             .padding(.horizontal, 10)
@@ -255,7 +255,7 @@ struct ChatListView: View {
                     roomRow(r)
                 }
                 if list.isEmpty {
-                    Text("لا توجد غرف بعد.").font(.system(size: 13)).foregroundColor(p.b500)
+                    Text("لا توجد غرف بعد.").font(.app(size: 13)).foregroundColor(p.b500)
                         .frame(maxWidth: .infinity).padding(32)
                 }
             }
@@ -270,17 +270,17 @@ struct ChatListView: View {
             HStack(alignment: .top, spacing: 12) {
                 roomIcon(r.avatar, size: 44)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(r.title.isEmpty ? "غرفة" : r.title).font(.system(size: 14.5, weight: .semibold)).foregroundColor(p.b800)
+                    Text(r.title.isEmpty ? "غرفة" : r.title).font(.app(size: 14.5, weight: .semibold)).foregroundColor(p.b800)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
-                        Text("\(r.membersCount) عضو").font(.system(size: 12, weight: .semibold)).foregroundColor(p.b600).underline()
+                        Text("\(r.membersCount) عضو").font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600).underline()
                         if r.approval {
-                            Text("بموافقة").font(.system(size: 10)).foregroundColor(p.b600)
+                            Text("بموافقة").font(.app(size: 10)).foregroundColor(p.b600)
                                 .padding(.horizontal, 7).padding(.vertical, 1)
                                 .background(Capsule().fill(p.sand100))
                         }
                         if r.isManager {
-                            Text("أنت مدير").font(.system(size: 10)).foregroundColor(p.gold600)
+                            Text("أنت مدير").font(.app(size: 10)).foregroundColor(p.gold600)
                                 .padding(.horizontal, 7).padding(.vertical, 1)
                                 .background(Capsule().fill(p.gold500.opacity(0.15)))
                         }
@@ -292,7 +292,7 @@ struct ChatListView: View {
                 if r.isMember {
                     PillButton(label: "دخول", primary: true) { shell.go("/chat/\(r.id)") }
                 } else if r.requested {
-                    Text("بانتظار الموافقة").font(.system(size: 11.5)).foregroundColor(p.b600)
+                    Text("بانتظار الموافقة").font(.app(size: 11.5)).foregroundColor(p.b600)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(Capsule().fill(p.sand100))
                 } else {
@@ -304,7 +304,7 @@ struct ChatListView: View {
                     ZStack(alignment: .topLeading) {
                         PillButton(label: "إدارة") { shell.goWeb("/chat?tab=rooms") }
                         if r.pendingCount > 0 {
-                            Text("\(r.pendingCount)").font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+                            Text("\(r.pendingCount)").font(.app(size: 10, weight: .bold)).foregroundColor(.white)
                                 .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
                                 .background(Capsule().fill(p.gold600))
                                 .offset(x: -6, y: -6)
@@ -314,7 +314,7 @@ struct ChatListView: View {
                 Spacer(minLength: 0)
                 if r.isManager {
                     Button("حذف") { removing = (r.id, r.title, true) }
-                        .font(.system(size: 11, weight: .semibold)).foregroundColor(p.errFg)
+                        .font(.app(size: 11, weight: .semibold)).foregroundColor(p.errFg)
                 }
             }
         }

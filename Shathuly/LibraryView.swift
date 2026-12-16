@@ -122,7 +122,7 @@ struct LibraryView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("مكتبة الملتقى").font(.system(size: 22, weight: .bold)).foregroundColor(p.b800)
+                    Text("مكتبة الملتقى").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
                     Spacer()
                     if isAdmin {
                         PillButton(label: "إضافة مادة", primary: true) { shell.goWeb("/library") }
@@ -162,18 +162,20 @@ struct LibraryView: View {
             Menu {
                 Button("كل التصنيفات") { category = "" }
                 ForEach(cats, id: \.self) { c in Button(c) { category = c } }
-            } label: { SelectBox(text: category.isEmpty ? "كل التصنيفات" : category) }
+            } label: { SelectBox(text: category.isEmpty ? "كل التصنيفات" : category, options: ["كل التصنيفات"] + cats) }
             Menu {
                 Button("كل الأنواع") { kind = "" }
                 Button("كتب PDF") { kind = "pdf" }
                 Button("تسجيلات صوتية") { kind = "audio" }
                 Button("روابط") { kind = "link" }
-            } label: { SelectBox(text: ["pdf": "كتب PDF", "audio": "تسجيلات صوتية", "link": "روابط"][kind] ?? "كل الأنواع") }
+            } label: { SelectBox(text: ["pdf": "كتب PDF", "audio": "تسجيلات صوتية", "link": "روابط"][kind] ?? "كل الأنواع",
+                                options: ["كل الأنواع", "كتب PDF", "تسجيلات صوتية", "روابط"]) }
             Menu {
                 Button("الأحدث") { sort = "new" }
                 Button("الأكثر قراءةً") { sort = "hits" }
                 Button("أبجديّاً") { sort = "alpha" }
-            } label: { SelectBox(text: sort == "hits" ? "الأكثر قراءةً" : sort == "alpha" ? "أبجديّاً" : "الأحدث") }
+            } label: { SelectBox(text: sort == "hits" ? "الأكثر قراءةً" : sort == "alpha" ? "أبجديّاً" : "الأحدث",
+                                options: ["الأحدث", "الأكثر قراءةً", "أبجديّاً"]) }
             TextToggle(label: "★ المحفوظة", on: onlyFav, onBg: Color(hex: 0xFEF3C7), onFg: Color(hex: 0xB45309)) { onlyFav.toggle() }
             if grouped && sections.count > 1 {
                 TextToggle(label: closed.isEmpty ? "اطوِ الكلّ" : "افتح الكلّ") {
@@ -202,7 +204,7 @@ struct LibraryView: View {
             .sorted { ($0.progressAt ?? .distantPast) > ($1.progressAt ?? .distantPast) }
             .prefix(1)) : []
         if !resume.isEmpty {
-            Text("تابعْ ما بدأت").font(.system(size: 14, weight: .bold)).foregroundColor(p.b700).padding(.horizontal, 4)
+            Text("تابعْ ما بدأت").font(.display(size: 14, weight: .bold)).foregroundColor(p.b700).padding(.horizontal, 4)
             ForEach(resume.map { ("resume-" + $0.id, $0) }, id: \.0) { resumeRow($0.1) }
         }
 
@@ -219,9 +221,9 @@ struct LibraryView: View {
                     if closed.contains(sec) { closed.remove(sec) } else { closed.insert(sec) }
                 } label: {
                     HStack(spacing: 8) {
-                        Text("‹").font(.system(size: 15, weight: .bold)).foregroundColor(p.b300)
+                        Text("‹").font(.app(size: 15, weight: .bold)).foregroundColor(p.b300)
                             .rotationEffect(.degrees(closed.contains(sec) ? 0 : -90))
-                        Text(sec).font(.system(size: 14, weight: .bold)).foregroundColor(p.b700)
+                        Text(sec).font(.display(size: 14, weight: .bold)).foregroundColor(p.b700)
                         Chip(text: "\(inSec.count)", size: 10)
                         Spacer()
                     }
@@ -278,11 +280,11 @@ struct LibraryView: View {
                     }
                     .frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("القرآن الكريم").font(.system(size: 14, weight: .bold)).foregroundColor(p.b800)
-                        Text("\(suras.count) سورة — بخطّ المصحف وتكبير الخطّ").font(.system(size: 11)).foregroundColor(p.b500)
+                        Text("القرآن الكريم").font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
+                        Text("\(suras.count) سورة — بخطّ المصحف وتكبير الخطّ").font(.app(size: 11)).foregroundColor(p.b500)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(quranOpen ? "طيّ ▴" : "الفهرس ▾").font(.system(size: 12, weight: .semibold)).foregroundColor(p.b500)
+                    Text(quranOpen ? "طيّ ▴" : "الفهرس ▾").font(.app(size: 12, weight: .semibold)).foregroundColor(p.b500)
                 }
                 .padding(16)
                 .contentShape(Rectangle())
@@ -292,12 +294,12 @@ struct LibraryView: View {
                 if let last = suras.filter({ $0.progressAt != nil }).max(by: { ($0.progressAt ?? .distantPast) < ($1.progressAt ?? .distantPast) }) {
                     Button { open(last) } label: {
                         HStack(spacing: 12) {
-                            Text("\(last.quranSura)").font(.system(size: 11, weight: .bold)).foregroundColor(p.b700)
+                            Text("\(last.quranSura)").font(.app(size: 11, weight: .bold)).foregroundColor(p.b700)
                                 .frame(width: 36, height: 36)
                                 .background(RoundedRectangle(cornerRadius: 12).fill(p.gold500.opacity(0.15)))
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("تابعِ القراءة").font(.system(size: 11)).foregroundColor(p.b500)
-                                Text(last.title).font(.system(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                                Text("تابعِ القراءة").font(.app(size: 11)).foregroundColor(p.b500)
+                                Text(last.title).font(.app(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             Text("‹").foregroundColor(p.b300)
@@ -314,14 +316,14 @@ struct LibraryView: View {
                     ForEach(suras) { s in
                         Button { open(s) } label: {
                             HStack(spacing: 8) {
-                                Text("\(s.quranSura)").font(.system(size: 10.5, weight: .bold)).foregroundColor(p.b600)
+                                Text("\(s.quranSura)").font(.app(size: 10.5, weight: .bold)).foregroundColor(p.b600)
                                     .frame(width: 28, height: 28)
                                     .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(s.title.replacingOccurrences(of: "سورة ", with: ""))
-                                        .font(.system(size: 12, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
+                                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
                                     if !s.description.isEmpty {
-                                        Text(s.description).font(.system(size: 10)).foregroundColor(p.b400).lineLimit(1)
+                                        Text(s.description).font(.app(size: 10)).foregroundColor(p.b400).lineLimit(1)
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -343,12 +345,12 @@ struct LibraryView: View {
     private func resumeRow(_ item: LibItem) -> some View {
         Button { open(item) } label: {
             HStack(spacing: 12) {
-                Text(item.icon).font(.system(size: 18))
+                Text(item.icon).font(.app(size: 18))
                     .frame(width: 40, height: 40)
                     .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(.system(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
-                    Text(item.whereLeft).font(.system(size: 11)).foregroundColor(p.b500)
+                    Text(item.title).font(.app(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
+                    Text(item.whereLeft).font(.app(size: 11)).foregroundColor(p.b500)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text("‹").foregroundColor(p.b300)
@@ -369,42 +371,42 @@ struct LibraryView: View {
                         .frame(width: 56, height: 80)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 } else {
-                    Text(item.icon).font(.system(size: 24))
+                    Text(item.icon).font(.app(size: 24))
                         .frame(width: 56, height: 80)
                         .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top, spacing: 8) {
-                        Text(item.title).font(.system(size: 14, weight: .bold)).foregroundColor(p.b800)
+                        Text(item.title).font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button {
                             Task { await repo.setFavorite(item.id, !item.favorite) }
                         } label: {
-                            Text("★").font(.system(size: 16))
+                            Text("★").font(.app(size: 16))
                                 .foregroundColor(item.favorite ? Color(hex: 0xF59E0B) : p.b200)
                         }
                         .accessibilityLabel(item.favorite ? "أزلها من المحفوظة" : "احفظها عندك")
                     }
                     if !item.author.isEmpty {
-                        Text(item.author).font(.system(size: 12)).foregroundColor(p.b500).lineLimit(1).padding(.top, 2)
+                        Text(item.author).font(.app(size: 12)).foregroundColor(p.b500).lineLimit(1).padding(.top, 2)
                     }
                     Flow(spacing: 4, lineSpacing: 4) {
                         Chip(text: item.category.isEmpty ? "عام" : item.category)
                         Text(item.kindLabel)
-                            .font(.system(size: 11, weight: .semibold)).foregroundColor(p.b600)
+                            .font(.app(size: 11, weight: .semibold)).foregroundColor(p.b600)
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(Capsule().fill(p.b100))
                         if item.hasText {
                             Text("📖 مع النصّ")
-                                .font(.system(size: 11, weight: .semibold)).foregroundColor(p.gold600)
+                                .font(.app(size: 11, weight: .semibold)).foregroundColor(p.gold600)
                                 .padding(.horizontal, 8).padding(.vertical, 3)
                                 .background(Capsule().fill(p.gold500.opacity(0.15)))
                         }
                         if !item.prettySize.isEmpty { Chip(text: item.prettySize) }
                         if !item.whereLeft.isEmpty {
                             Text(item.whereLeft)
-                                .font(.system(size: 11, weight: .semibold)).foregroundColor(p.b700)
+                                .font(.app(size: 11, weight: .semibold)).foregroundColor(p.b700)
                                 .padding(.horizontal, 8).padding(.vertical, 3)
                                 .background(Capsule().fill(p.b100))
                         }
@@ -413,23 +415,23 @@ struct LibraryView: View {
                 }
             }
             if !item.description.isEmpty {
-                Text(item.description).font(.system(size: 12)).foregroundColor(p.b600)
+                Text(item.description).font(.app(size: 12)).foregroundColor(p.b600)
                     .lineLimit(3).lineSpacing(3)
                     .padding(.top, 12)
             }
             HStack(spacing: 8) {
                 Button { open(item) } label: {
-                    Text(item.openLabel).font(.system(size: 12.5, weight: .bold)).foregroundColor(.white)
+                    Text(item.openLabel).font(.app(size: 12.5, weight: .bold)).foregroundColor(.white)
                         .padding(.horizontal, 16).padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 12).fill(p.primary))
                 }
                 .buttonStyle(Pressable())
                 Text("تم الفتح \(item.hits)" + (item.createdAt.map { " · " + Clock.ago($0) } ?? ""))
-                    .font(.system(size: 11)).foregroundColor(p.b400)
+                    .font(.app(size: 11)).foregroundColor(p.b400)
                 Spacer(minLength: 0)
                 if item.canManage {
                     Button("تعديل") { shell.goWeb("/library") }
-                        .font(.system(size: 12, weight: .semibold)).foregroundColor(p.b600)
+                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
                 }
             }
             .padding(.top, 12)

@@ -107,9 +107,9 @@ struct MajalisView: View {
     private func grid(_ data: MajalisData?) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("المجالس").font(.system(size: 21, weight: .bold)).foregroundColor(p.b800)
+                Text("المجالس").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
                 Text("اختر مدينةً لترى مجالسها: أيّامَها ووقتَها ومكانَها.")
-                    .font(.system(size: 12)).foregroundColor(p.b500)
+                    .font(.app(size: 12)).foregroundColor(p.b500)
             }
             Spacer()
             if data?.canAdd == true {
@@ -147,7 +147,7 @@ struct MajalisView: View {
         let list = data.items.filter { $0.cityId == c.id }
             .sorted { ($0.until(today), $0.minutes, $0.title) < ($1.until(today), $1.minutes, $1.title) }
         Button { withAnimation(.easeOut(duration: 0.15)) { cityId = "" } } label: {
-            Text("→  كلّ المدن").font(.system(size: 12, weight: .semibold)).foregroundColor(p.b600)
+            Text("→  كلّ المدن").font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
         }
         if let u = absURL(c.image) {
             Color.clear
@@ -158,9 +158,9 @@ struct MajalisView: View {
         HStack(spacing: 12) {
             Letter(name: c.name, size: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(c.name).font(.system(size: 20, weight: .bold)).foregroundColor(p.b800).lineLimit(2)
+                Text(c.name).font(.display(size: 20, weight: .bold)).foregroundColor(p.b800).lineLimit(2)
                 Text(countText(list.count) + (c.mine ? " · مدينتك" : ""))
-                    .font(.system(size: 12)).foregroundColor(p.b500)
+                    .font(.app(size: 12)).foregroundColor(p.b500)
             }
             Spacer()
             PillButton(label: "مشاركة") {
@@ -195,7 +195,7 @@ struct MajalisView: View {
                 .padding(.bottom, 12)
             }
             HStack(alignment: .top) {
-                Text(m.title).font(.system(size: 16, weight: .bold)).foregroundColor(p.b800)
+                Text(m.title).font(.display(size: 16, weight: .bold)).foregroundColor(p.b800)
                 Spacer()
                 switch m.until(today) {
                 case 0: GoldChip(text: "اليوم")
@@ -207,7 +207,7 @@ struct MajalisView: View {
             if !m.timeText.isEmpty { line("🕰", m.timeText).padding(.top, 4) }
             if !m.place.isEmpty { line("📍", m.place).padding(.top, 4) }
             if !m.details.isEmpty {
-                Text(m.details).font(.system(size: 13)).foregroundColor(p.b600).lineSpacing(6).padding(.top, 8)
+                Text(m.details).font(.app(size: 13)).foregroundColor(p.b600).lineSpacing(6).padding(.top, 8)
             }
             Rectangle().fill(p.b50).frame(height: 1).padding(.top, 12)
             HStack(spacing: 6) {
@@ -224,7 +224,7 @@ struct MajalisView: View {
                 Spacer()
                 if m.canManage {
                     Button("تعديل") { shell.goWeb("/majalis?city=\(c.id)#m-\(m.id)") }
-                        .font(.system(size: 12, weight: .semibold)).foregroundColor(p.b600)
+                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
                 }
             }
             .padding(.top, 10)
@@ -235,8 +235,8 @@ struct MajalisView: View {
 
     private func line(_ mark: String, _ text: String, bold: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(mark).font(.system(size: 13))
-            Text(text).font(.system(size: 13, weight: bold ? .bold : .regular)).foregroundColor(p.b700).lineSpacing(3)
+            Text(mark).font(.app(size: 13))
+            Text(text).font(.app(size: 13, weight: bold ? .bold : .regular)).foregroundColor(p.b700).lineSpacing(3)
         }
     }
 
@@ -283,7 +283,7 @@ struct Letter: View {
         let n = name.trimmingCharacters(in: .whitespaces)
         let base = n.hasPrefix("ال") && n.count > 3 ? String(n.dropFirst(2)) : n
         Text(String(base.prefix(1)).isEmpty ? "م" : String(base.prefix(1)))
-            .font(.system(size: size * 0.45, weight: .bold))
+            .font(.app(size: size * 0.45, weight: .bold))
             .foregroundColor(p.b600)
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: 14).fill(p.b50))
@@ -296,7 +296,7 @@ struct GoldChip: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.app(size: 11, weight: .semibold))
             .foregroundColor(p.gold600)
             .padding(.horizontal, 9).padding(.vertical, 3)
             .background(Capsule().fill(p.gold500.opacity(0.15)))
@@ -312,7 +312,7 @@ struct PillButton: View {
     var body: some View {
         Button(action: tap) {
             Text(label)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.app(size: 12, weight: .semibold))
                 .foregroundColor(primary ? .white : p.b700)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 12).fill(primary ? p.primary : p.b50))
@@ -327,7 +327,7 @@ struct EmptyCard: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13)).foregroundColor(p.b500)
+            .font(.app(size: 13)).foregroundColor(p.b500)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 36).padding(.horizontal, 20)
@@ -358,11 +358,11 @@ struct ImageViewer: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 8) {
                 Button { share(url.absoluteString) } label: {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold))
+                    Image(systemName: "square.and.arrow.up").font(.app(size: 17, weight: .semibold))
                         .foregroundColor(.white).frame(width: 44, height: 44)
                 }
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
+                    Image(systemName: "xmark").font(.app(size: 17, weight: .semibold))
                         .foregroundColor(.white).frame(width: 44, height: 44)
                 }
             }
@@ -389,7 +389,7 @@ struct CityCard: View {
                         LinearGradient(colors: [p.b600, p.b400], startPoint: .leading, endPoint: .trailing)
                             .overlay(
                                 Image(systemName: "building.2")
-                                    .font(.system(size: 64))
+                                    .font(.app(size: 64))
                                     .foregroundColor(.white.opacity(0.18))
                             )
                     }
@@ -398,7 +398,7 @@ struct CityCard: View {
             LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.2), .clear], startPoint: .bottom, endPoint: .top)
             VStack(alignment: .leading, spacing: 3) {
                 Text(city.name)
-                    .font(.system(size: 21, weight: .bold))
+                    .font(.app(size: 21, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                 HStack(spacing: 4) {
@@ -407,7 +407,7 @@ struct CityCard: View {
                         Text("· " + today).fontWeight(.semibold).foregroundColor(Color(hex: 0xFDE68A))
                     }
                 }
-                .font(.system(size: 12))
+                .font(.app(size: 12))
             }
             .padding(14)
         }
@@ -417,7 +417,7 @@ struct CityCard: View {
         .overlay(alignment: .topLeading) {
             if city.mine {
                 Text("مدينتك")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.app(size: 11, weight: .bold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Capsule().fill(p.gold500))
@@ -455,10 +455,10 @@ struct MajalisRemind: View {
                         Button { Task { await save(on: !on, before: nil) } } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: on ? "checkmark.square.fill" : "square")
-                                    .font(.system(size: 17))
+                                    .font(.app(size: 17))
                                     .foregroundColor(on ? p.primary : p.b400)
                                 Text("🔔 ذكّرني بمجالس مدينتي")
-                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .font(.app(size: 13.5, weight: .semibold))
                                     .foregroundColor(p.b800)
                                     .lineLimit(1)
                             }
@@ -473,30 +473,32 @@ struct MajalisRemind: View {
                                 }
                             } label: {
                                 HStack(spacing: 3) {
-                                    Text(label(before)).font(.system(size: 12, weight: .semibold))
-                                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                                    Text(label(before)).font(.app(size: 12, weight: .semibold))
+                                    Image(systemName: "chevron.down").font(.app(size: 9, weight: .bold))
                                 }
                                 .foregroundColor(p.b700)
                                 .padding(.horizontal, 9).padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
+                                .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.b100, lineWidth: 1))
                             }
                             .disabled(busy)
                         }
                     }
                     if always && cityId.isEmpty {
                         Text(city.isEmpty ? "حدّد مدينتك في «حسابي» أوّلاً." : "لا مجالسَ مسجّلةٌ لمدينتك بعد.")
-                            .font(.system(size: 11)).foregroundColor(p.b500)
+                            .font(.app(size: 11)).foregroundColor(p.b500)
                     }
                     if !error.isEmpty {
-                        Text(error).font(.system(size: 11)).foregroundColor(p.errFg)
+                        Text(error).font(.app(size: 11)).foregroundColor(p.errFg)
                     }
                 }
-                .padding(.horizontal, always ? 0 : 12)
-                .padding(.vertical, always ? 0 : 9)
+                .padding(.horizontal, always ? 10 : 12)
+                .padding(.vertical, always ? 10 : 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(always ? Color.clear : p.surface)
+                    /* في التنبيهات: صندوقٌ فاتحٌ داخل القسم كالموقع؛ وفي المجالس: بطاقةٌ صغيرة */
+                    RoundedRectangle(cornerRadius: always ? 12 : 14, style: .continuous)
+                        .fill(always ? p.b50 : p.surface)
                         .shadow(color: always ? .clear : p.shadow, radius: 4, x: 0, y: 1)
                 )
             }
@@ -525,7 +527,10 @@ struct MajalisRemind: View {
     }
 
     private func load() async {
-        if Demo.on { return }
+        if Demo.on {
+            apply(["on": true, "before": 60, "choices": [30, 60, 120, 180], "city": "إسطنبول", "city_id": "c1"])
+            return
+        }
         if let o = try? await Net.get("/api/me/majalis-remind") { apply(o) }
     }
 

@@ -26,7 +26,7 @@ struct SearchView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(p.b400)
                 TextField("ابحث في المجالس والمكتبة والأعضاء", text: $q)
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .submitLabel(.search)
                     .focused($focused)
                 if !q.isEmpty {
@@ -61,24 +61,24 @@ struct SearchView: View {
         let list = hits.filter { $0.kind == kind }
         if !list.isEmpty {
             Text("\(title) (\(list.count))")
-                .font(.system(size: 13, weight: .bold)).foregroundColor(p.b600)
+                .font(.app(size: 13, weight: .bold)).foregroundColor(p.b600)
                 .padding(.top, 4)
             ForEach(list, id: \.key) { h in
                 Button { shell.go(h.url) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: kind == "majlis" ? "person.3" : kind == "library" ? "books.vertical" : "person")
-                            .font(.system(size: 16))
+                            .font(.app(size: 16))
                             .foregroundColor(p.b500)
                             .frame(width: 38, height: 38)
                             .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(h.title).font(.system(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(2)
+                            Text(h.title).font(.app(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(2)
                             if !h.subtitle.isEmpty {
-                                Text(h.subtitle).font(.system(size: 11.5)).foregroundColor(p.b500).lineLimit(2)
+                                Text(h.subtitle).font(.app(size: 11.5)).foregroundColor(p.b500).lineLimit(2)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).foregroundColor(p.b300)
+                        Image(systemName: "chevron.left").font(.app(size: 12, weight: .semibold)).foregroundColor(p.b300)
                     }
                     .padding(12)
                     .card()

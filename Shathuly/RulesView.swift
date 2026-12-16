@@ -42,7 +42,7 @@ struct RulesView: View {
                 .card()
                 if !updatedAt.isEmpty {
                     Text("آخر تحديث: \(Clock.pretty(String(updatedAt.prefix(10))))\(updatedBy.isEmpty ? "" : " — \(updatedBy)")")
-                        .font(.system(size: 11)).foregroundColor(p.b400)
+                        .font(.app(size: 11)).foregroundColor(p.b400)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -54,7 +54,7 @@ struct RulesView: View {
     private func block(_ b: RuleBlock) -> some View {
         switch b.kind {
         case "head":
-            Text(b.text).font(.system(size: 16, weight: .bold)).foregroundColor(p.b800)
+            Text(b.text).font(.display(size: 16, weight: .bold)).foregroundColor(p.b800)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
         case "list":
@@ -62,14 +62,14 @@ struct RulesView: View {
                 ForEach(Array(b.items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .top, spacing: 8) {
                         Circle().fill(p.gold500).frame(width: 6, height: 6).padding(.top, 8)
-                        Text(item).font(.system(size: 14.5)).foregroundColor(p.b700)
+                        Text(item).font(.app(size: 14.5)).foregroundColor(p.b700)
                             .lineSpacing(4)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         default:
-            Text(b.text).font(.system(size: 14.5)).foregroundColor(p.b700)
+            Text(b.text).font(.app(size: 14.5)).foregroundColor(p.b700)
                 .lineSpacing(5)
                 .fixedSize(horizontal: false, vertical: true)
         }

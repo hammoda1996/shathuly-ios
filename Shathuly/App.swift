@@ -17,6 +17,7 @@ struct ShathulyApp: App {
                 .environmentObject(repo)
                 .environmentObject(tasbih)
                 .environment(\.layoutDirection, .rightToLeft)
+                .font(.app(size: 16))
                 .onOpenURL { url in _ = SignIn.handle(url) }
                 .onAppear {
                     tasbih.attach(repo)
@@ -239,10 +240,10 @@ struct TabBar: View {
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: tab.icon)
-                            .font(.system(size: 19, weight: on ? .semibold : .regular))
+                            .font(.app(size: 19, weight: on ? .semibold : .regular))
                             .frame(height: 22)
                         Text(tab.label)
-                            .font(.system(size: 10, weight: on ? .bold : .medium))
+                            .font(.app(size: 10, weight: on ? .bold : .medium))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                     }
@@ -300,12 +301,12 @@ struct Offline: View {
             Color("LaunchBg").ignoresSafeArea()
             VStack(spacing: 14) {
                 Image(systemName: "wifi.slash")
-                    .font(.system(size: 42))
+                    .font(.app(size: 42))
                     .foregroundColor(.secondary)
                 Text("تعذّر الاتّصال")
-                    .font(.title3.bold())
+                    .font(.display(size: 20, weight: .bold))
                 Text("تحقّق من الإنترنت ثمّ أعد المحاولة.")
-                    .font(.subheadline)
+                    .font(.app(size: 15))
                     .foregroundColor(.secondary)
                 Button("أعد المحاولة", action: retry)
                     .buttonStyle(.borderedProminent)

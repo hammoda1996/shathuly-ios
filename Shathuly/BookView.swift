@@ -265,15 +265,15 @@ struct NowPlayingBar: View {
             }
             Button { shell.go(audio.page) } label: {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text((audio.isLive ? "🔴 " : "🎧 ") + audio.title).font(.system(size: 13, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                    Text((audio.isLive ? "🔴 " : "🎧 ") + audio.title).font(.app(size: 13, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
                     Text(audio.isLive ? "الدرس المباشر" : "\(Audio.clock(audio.current)) / \(Audio.clock(audio.duration))")
-                        .font(.system(size: 11)).foregroundColor(p.b500)
+                        .font(.app(size: 11)).foregroundColor(p.b500)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
             Button { audio.stop() } label: {
-                Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(p.b400)
+                Image(systemName: "xmark").font(.app(size: 13, weight: .bold)).foregroundColor(p.b400)
                     .frame(width: 30, height: 30)
             }
         }
@@ -347,7 +347,7 @@ struct BookView: View {
     @State private var page = 0
     @State private var pages = 0
     @State private var full = false
-    @State private var textSize: CGFloat = 19
+    @State private var textSize: CGFloat = 20
     @State private var savedPage = 0
 
     var body: some View {
@@ -372,11 +372,11 @@ struct BookView: View {
                     PDFReader(url: pdfURL, startPage: max(item?.page ?? 1, 1)) { n, all in pageChanged(n, all) }
                     HStack {
                         Text(pages > 0 ? "صفحة \(page) من \(pages)" : "")
-                            .font(.system(size: 12)).foregroundColor(p.b500)
+                            .font(.app(size: 12)).foregroundColor(p.b500)
                         Spacer()
                         Button { setFull(true) } label: {
                             Label("ملء الشاشة", systemImage: "arrow.up.left.and.arrow.down.right")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.app(size: 12, weight: .semibold))
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
@@ -384,17 +384,19 @@ struct BookView: View {
                 }
                 .background(p.bg.ignoresSafeArea())
             } else {
-                SubPage(title: "", trailing: item.map { AnyView(tools($0)) }, refresh: { await load() }) {
-                    if let item {
+                SubPage(title: "",
+                        trailing: item.map { AnyView($0.kind == "text" ? AnyView(fontButtons) : AnyView(tools($0))) },
+                        refresh: { await load() }) {
+                    if let item, item.kind == "text" {
+                        /* النصّ كقارئ الموقع: عنوانٌ كبيرٌ ومؤلّفُه وخطٌّ فاصل، ثمّ النصّ، ثمّ «❊» */
+                        textArticle(item)
+                        if item.quranSura > 0 { suraNav(item) }
+                    } else if let item {
                         bandCard(item)
                         if item.kind == "audio" && !item.textBody.isEmpty { reader(item.textTitle, item.textBody) }
-                        if item.kind == "text" {
-                            reader("", item.body)
-                            if item.quranSura > 0 { suraNav(item) }
-                        }
                         if !item.description.isEmpty {
                             Panel(title: "نبذة") {
-                                Text(item.description).font(.system(size: 13.5)).foregroundColor(p.b700)
+                                Text(item.description).font(.app(size: 13.5)).foregroundColor(p.b700)
                                     .lineSpacing(3)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -403,7 +405,7 @@ struct BookView: View {
                             PillButton(label: "تعديل المادّة") { shell.goWeb("/library") }
                         }
                         Button { shell.go("/library") } label: {
-                            Text("كل مواد المكتبة").font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b600)
+                            Text("كل مواد المكتبة").font(.app(size: 12.5, weight: .semibold)).foregroundColor(p.b600)
                                 .underline().frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.plain)
@@ -444,20 +446,20 @@ struct BookView: View {
                         AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.15) }
                     } else {
                         Image(systemName: item.kind == "audio" ? "headphones" : item.kind == "link" ? "link" : "book")
-                            .font(.system(size: 26, weight: .semibold)).foregroundColor(.white)
+                            .font(.app(size: 26, weight: .semibold)).foregroundColor(.white)
                     }
                 }
                 .frame(width: 64, height: 64)
                 .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.15)))
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                    Text(item.title).font(.app(size: 18, weight: .bold)).foregroundColor(.white)
                         .fixedSize(horizontal: false, vertical: true)
                     if !item.author.isEmpty {
-                        Text(item.author).font(.system(size: 12.5)).foregroundColor(.white.opacity(0.85))
+                        Text(item.author).font(.app(size: 12.5)).foregroundColor(.white.opacity(0.85))
                     }
                     if !item.category.isEmpty {
-                        Text(item.category).font(.system(size: 11)).foregroundColor(.white.opacity(0.7))
+                        Text(item.category).font(.app(size: 11)).foregroundColor(.white.opacity(0.7))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -472,7 +474,7 @@ struct BookView: View {
                     if let u = URL(string: item.linkUrl), !item.linkUrl.isEmpty {
                         WideButton(label: "فتح الرابط") { openURL(u) }
                     } else {
-                        Text("لا رابطَ لهذه المادّة").font(.system(size: 13)).foregroundColor(p.b500)
+                        Text("لا رابطَ لهذه المادّة").font(.app(size: 13)).foregroundColor(p.b500)
                     }
                 case "text":
                     EmptyView()
@@ -480,14 +482,14 @@ struct BookView: View {
                     if downloading {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text("جارٍ تنزيل الكتاب…").font(.system(size: 13)).foregroundColor(p.b500)
+                            Text("جارٍ تنزيل الكتاب…").font(.app(size: 13)).foregroundColor(p.b500)
                         }
                     } else {
                         WideButton(label: "قراءة") { Task { await openPDF(item) } }
                         FormNote(text: error)
                     }
                 }
-                Text("تم الفتح \(item.hits)").font(.system(size: 11)).foregroundColor(p.b400)
+                Text("تم الفتح \(item.hits)").font(.app(size: 11)).foregroundColor(p.b400)
             }
             .padding(16)
         }
@@ -507,7 +509,7 @@ struct BookView: View {
                 Spacer()
                 Text(Audio.clock(mine ? audio.duration : 0))
             }
-            .font(.system(size: 11)).foregroundColor(p.b500)
+            .font(.app(size: 11)).foregroundColor(p.b500)
             .environment(\.layoutDirection, .leftToRight)
             HStack(spacing: 14) {
                 skipButton("-٣٠") { if mine { audio.skip(-30) } }
@@ -516,7 +518,7 @@ struct BookView: View {
                     if mine { audio.toggle() } else { start(item) }
                 } label: {
                     Image(systemName: mine && audio.playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 24)).foregroundColor(.white)
+                        .font(.app(size: 24)).foregroundColor(.white)
                         .frame(width: 62, height: 62)
                         .background(Circle().fill(p.primary))
                 }
@@ -526,13 +528,13 @@ struct BookView: View {
             }
             .environment(\.layoutDirection, .leftToRight)
             HStack(spacing: 6) {
-                Text("السرعة").font(.system(size: 11.5)).foregroundColor(p.b500)
+                Text("السرعة").font(.app(size: 11.5)).foregroundColor(p.b500)
                 Spacer(minLength: 0)
                 ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
                     let on = abs(Double(audio.rate) - r) < 0.01
                     Button { audio.setRate(Float(r)) } label: {
                         Text("×" + String(format: "%g", r))
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.app(size: 11.5, weight: .semibold))
                             .foregroundColor(on ? .white : p.b700)
                             .padding(.horizontal, 8).padding(.vertical, 5)
                             .background(RoundedRectangle(cornerRadius: 8).fill(on ? p.primary : p.b50))
@@ -546,24 +548,77 @@ struct BookView: View {
 
     private func skipButton(_ label: String, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
-            Text(label).font(.system(size: 12, weight: .bold)).foregroundColor(p.b700)
+            Text(label).font(.app(size: 12, weight: .bold)).foregroundColor(p.b700)
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(p.b50))
         }
         .buttonStyle(Pressable())
     }
 
+    /// زرّا الخطّ كالموقع: «أ» صغيرة تصغّر، و«أ» كبيرة تكبّر.
+    private var fontButtons: some View {
+        HStack(spacing: 4) {
+            Button { textSize = Self.sizes.last { $0 < textSize } ?? textSize } label: {
+                Text("أ").font(.app(size: 12, weight: .bold)).foregroundColor(p.b700)
+                    .frame(minWidth: 36, minHeight: 36)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
+            }
+            .disabled(textSize <= Self.sizes.first!)
+            Button { textSize = Self.sizes.first { $0 > textSize } ?? textSize } label: {
+                Text("أ").font(.app(size: 18, weight: .bold)).foregroundColor(p.b700)
+                    .frame(minWidth: 36, minHeight: 36)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
+            }
+            .disabled(textSize >= Self.sizes.last!)
+        }
+        .buttonStyle(Pressable())
+    }
+
+    /// مقاساتُ الخطّ في قارئ الموقع.
+    private static let sizes: [CGFloat] = [16, 18, 20, 23, 26, 30, 36]
+
+    private func textArticle(_ item: BookItem) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(item.title)
+                .font(.display(size: textSize * 1.45, weight: .bold)).foregroundColor(p.b800)
+                .fixedSize(horizontal: false, vertical: true)
+            if !item.author.isEmpty {
+                Text(item.author).font(.app(size: textSize * 0.7)).foregroundColor(p.b400).padding(.top, 4)
+            }
+            LinearGradient(colors: [.clear, p.b200, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(height: 1)
+                .padding(.top, 16).padding(.bottom, 28)
+            ForEach(Array(item.body.components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, para in
+                let t = para.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty {
+                    Text(t)
+                        .font(.app(size: textSize))
+                        .foregroundColor(p.b800)
+                        .lineSpacing(textSize * 0.85)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 16)
+                }
+            }
+            Text("❊").font(.app(size: textSize * 0.8)).foregroundColor(p.b300)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 24)
+        }
+        .padding(.horizontal, 4)
+    }
+
     private func reader(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                if !title.isEmpty { Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(p.b700) }
+                if !title.isEmpty { Text(title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b700) }
                 Spacer()
-                Button { textSize = max(14, textSize - 2) } label: { Text("أ−").font(.system(size: 14, weight: .bold)) }
-                Button { textSize = min(34, textSize + 2) } label: { Text("أ+").font(.system(size: 16, weight: .bold)) }
+                Button { textSize = max(14, textSize - 2) } label: { Text("أ−").font(.app(size: 14, weight: .bold)) }
+                Button { textSize = min(34, textSize + 2) } label: { Text("أ+").font(.app(size: 16, weight: .bold)) }
             }
             .foregroundColor(p.b600)
             Text(text)
-                .font(.system(size: textSize))
+                .font(.app(size: textSize))
                 .foregroundColor(p.b800)
                 .lineSpacing(textSize * 0.55)
                 .multilineTextAlignment(.leading)

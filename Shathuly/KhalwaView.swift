@@ -37,7 +37,7 @@ struct KhalwaView: View {
             } else {
                 Panel(title: "طلب دخول الخلوة") {
                     Text("بارك الله فيك. هذه الصفحة للتذكير بما يُستعدّ به.\nأجب عمّا يلي بصدق وتأنٍّ، ثم أرسل طلبك إلى الشيخ، وانتظر جوابه.")
-                        .font(.system(size: 13.5)).foregroundColor(p.b700)
+                        .font(.app(size: 13.5)).foregroundColor(p.b700)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !status.isEmpty { statusCard }
@@ -71,18 +71,18 @@ struct KhalwaView: View {
         }()
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("طلبك الأخير").font(.system(size: 13, weight: .bold)).foregroundColor(p.b700)
+                Text("طلبك الأخير").font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
                 Spacer()
-                Text(label).font(.system(size: 12, weight: .bold)).foregroundColor(color)
+                Text(label).font(.app(size: 12, weight: .bold)).foregroundColor(color)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Capsule().fill(color.opacity(0.12)))
             }
             if !sentAt.isEmpty {
                 Text("أُرسل في \(Clock.pretty(String(sentAt.prefix(10))))")
-                    .font(.system(size: 11.5)).foregroundColor(p.b500)
+                    .font(.app(size: 11.5)).foregroundColor(p.b500)
             }
             if !reqNote.isEmpty {
-                Text("جواب الإشراف: \(reqNote)").font(.system(size: 13)).foregroundColor(p.b800)
+                Text("جواب الإشراف: \(reqNote)").font(.app(size: 13)).foregroundColor(p.b800)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -93,10 +93,10 @@ struct KhalwaView: View {
     private func question(_ n: Int, _ q: KhalwaQ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("\(n). \(q.question)\(q.required ? " *" : "")")
-                .font(.system(size: 14, weight: .bold)).foregroundColor(p.b800)
+                .font(.app(size: 14, weight: .bold)).foregroundColor(p.b800)
                 .fixedSize(horizontal: false, vertical: true)
             if !q.hint.isEmpty {
-                Text(q.hint).font(.system(size: 12)).foregroundColor(p.b500)
+                Text(q.hint).font(.app(size: 12)).foregroundColor(p.b500)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if q.choice {
@@ -106,7 +106,7 @@ struct KhalwaView: View {
                         HStack(spacing: 8) {
                             Image(systemName: on ? "largecircle.fill.circle" : "circle")
                                 .foregroundColor(on ? p.primary : p.b300)
-                            Text(o).font(.system(size: 13.5)).foregroundColor(p.b800)
+                            Text(o).font(.app(size: 13.5)).foregroundColor(p.b800)
                             Spacer(minLength: 0)
                         }
                         .padding(.vertical, 6)
@@ -120,7 +120,7 @@ struct KhalwaView: View {
                     set: { answers[q.id] = $0 }
                 ), axis: .vertical)
                 .lineLimit(3...8)
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
             }

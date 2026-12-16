@@ -28,7 +28,7 @@ struct AwradView: View {
                     content(s)
                 } else {
                     Text(repo.lastError.isEmpty ? "جارٍ الجلب…" : "\(repo.lastError) — اسحب الشاشةَ للأسفل لتُعاد المحاولة")
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundColor(p.b500)
                         .multilineTextAlignment(.center)
                         .padding(.top, 60)
@@ -101,7 +101,7 @@ struct AwradView: View {
 
         if list.isEmpty {
             Text(s.awrad.isEmpty ? "لم تُوضع أورادٌ بعد." : "لم تكن هناك أوراد مقرّرة في هذا اليوم.")
-                .font(.system(size: 13))
+                .font(.app(size: 13))
                 .foregroundColor(p.b500)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
@@ -124,13 +124,13 @@ struct AwradView: View {
         if !s.hizbHadith.isEmpty {
             VStack(spacing: 8) {
                 Text("«\(s.hizbHadith)»")
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .foregroundColor(p.b800)
                     .multilineTextAlignment(.center)
                     .lineSpacing(9)
                 if !s.hizbSource.isEmpty {
                     Text(s.hizbSource)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.app(size: 11, weight: .semibold))
                         .foregroundColor(p.gold600)
                 }
             }
@@ -150,7 +150,7 @@ struct AwradView: View {
     private func header(_ day: String) -> some View {
         HStack {
             Text("الأوراد اليومية")
-                .font(.system(size: 21, weight: .bold))
+                .font(.display(size: 20, weight: .bold))
                 .foregroundColor(p.b800)
             Spacer()
             HStack(spacing: 4) {
@@ -183,21 +183,21 @@ struct AwradView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(Clock.pretty(day))
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundColor(.white.opacity(0.8))
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(pct)%")
-                            .font(.system(size: 30, weight: .bold))
+                            .font(.display(size: 30, weight: .bold))
                             .foregroundColor(.white)
                             .contentTransition(.numericText())
                         Text("أنجزت \(done) من \(total) ورداً")
-                            .font(.system(size: 12))
+                            .font(.app(size: 12))
                             .foregroundColor(.white.opacity(0.85))
                     }
                     Spacer()
                     Text(pct == 100 ? "بارك الله فيك، أتممت أورادك" : pct >= 50 ? "أحسنت، أكمل ما بقي" : "بقيت أوراد لم تُنجز بعد")
-                        .font(.system(size: 11))
+                        .font(.app(size: 11))
                         .foregroundColor(.white.opacity(0.85))
                 }
                 .padding(.top, 12)
@@ -217,7 +217,7 @@ struct AwradView: View {
                         Task { await repo.refresh(days: r) }
                     } label: {
                         Text(r == 14 ? "أسبوعان" : r == 30 ? "شهر" : r == 90 ? "ثلاثة أشهر" : "سنة")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.app(size: 11, weight: .semibold))
                             .foregroundColor(on ? p.b700 : p.b400)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -230,7 +230,7 @@ struct AwradView: View {
                     shell.go("/commitment")
                 } label: {
                     Text("التزامي بالتفصيل ›")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.app(size: 11.5, weight: .semibold))
                         .foregroundColor(p.primary)
                 }
                 .buttonStyle(Pressable())
@@ -243,7 +243,7 @@ struct AwradView: View {
                 Text([streakNow > 1 ? "مواظبٌ منذ \(streakNow) يوماً" : "",
                       streakBest > streakNow ? "أطول مواظبة: \(streakBest) يوماً" : ""]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.system(size: 11)).foregroundColor(p.b500)
+                    .font(.app(size: 11)).foregroundColor(p.b500)
                     .padding(.horizontal, 14).padding(.top, 6)
             }
 
@@ -282,18 +282,18 @@ struct AwradView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .bottom) {
                 Text("أورادي الخاصّة")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.display(size: 17, weight: .bold))
                     .foregroundColor(p.b800)
                 Spacer()
                 if !list.isEmpty {
                     Text("أنجزتَ \(done) من \(list.count)")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.app(size: 11, weight: .semibold))
                         .foregroundColor(p.b500)
                 }
             }
             .padding(.horizontal, 4)
             Text("لا يراها غيرك، ولا تدخل في نسبة الالتزام")
-                .font(.system(size: 11))
+                .font(.app(size: 11))
                 .foregroundColor(p.b500)
                 .padding(.horizontal, 4)
                 .padding(.top, 2)
@@ -317,14 +317,14 @@ struct AwradView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         Text("وفي غير هذا اليوم:")
-                            .font(.system(size: 11))
+                            .font(.app(size: 11))
                             .foregroundColor(p.b400)
                         ForEach(others) { w in
                             Button {
                                 editing = EditTarget(wird: w)
                             } label: {
                                 Text(w.title + ((0...6).contains(w.weekday) ? " · \(Wird.days[w.weekday])" : "") + " ✎")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.app(size: 11, weight: .semibold))
                                     .foregroundColor(p.b600)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
@@ -339,7 +339,7 @@ struct AwradView: View {
 
             if s.mine.count >= 30 {
                 Text("بلغتَ ثلاثين ورداً خاصّاً")
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundColor(p.b500)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 10)
@@ -348,7 +348,7 @@ struct AwradView: View {
                     editing = EditTarget(wird: nil)
                 } label: {
                     Text("＋ أضف ورداً خاصّاً")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.app(size: 14, weight: .bold))
                         .foregroundColor(p.primary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
@@ -392,7 +392,7 @@ struct WirdRow: View {
                     if done {
                         RoundedRectangle(cornerRadius: 8).fill(p.primary)
                         Image(systemName: "checkmark")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.app(size: 13, weight: .bold))
                             .foregroundColor(.white)
                     } else {
                         RoundedRectangle(cornerRadius: 8).strokeBorder(p.b300, lineWidth: 2)
@@ -403,12 +403,12 @@ struct WirdRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(wird.title)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.app(size: 15, weight: .bold))
                         .foregroundColor(done ? p.b500 : p.b800)
                         .strikethrough(false)
                     if wird.weekday >= 0 {
                         Text("أسبوعيّ · \(Wird.days[wird.weekday])")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.app(size: 10, weight: .semibold))
                             .foregroundColor(p.gold600)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -417,16 +417,16 @@ struct WirdRow: View {
                     }
                     if !wird.prayerAt.isEmpty {
                         Text(wird.prayerAt)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.app(size: 12, weight: .semibold))
                             .foregroundColor(p.b600)
                     } else if !wird.prayer.isEmpty {
                         Text("سجّل مدينتك في حسابك ليظهر وقتها")
-                            .font(.system(size: 11))
+                            .font(.app(size: 11))
                             .foregroundColor(p.b400)
                     }
                     if !wird.description.isEmpty {
                         Text(wird.description)
-                            .font(.system(size: 12))
+                            .font(.app(size: 12))
                             .foregroundColor(p.b500)
                     }
                 }
@@ -448,7 +448,7 @@ struct WirdRow: View {
                 if let onRead {
                     Button(action: onRead) {
                         Text("اقرأ")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.app(size: 12, weight: .bold))
                             .foregroundColor(p.primary)
                             .padding(.horizontal, 10)
                             .frame(height: 36)
@@ -461,7 +461,7 @@ struct WirdRow: View {
                 if let onEdit {
                     Button(action: onEdit) {
                         Text("✎")
-                            .font(.system(size: 17))
+                            .font(.app(size: 17))
                             .foregroundColor(p.b400)
                             .frame(width: 36, height: 36)
                     }
@@ -484,7 +484,7 @@ struct WirdRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         Text(wird.refs.count > 1 ? "المراجع" : "المرجع")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.app(size: 10, weight: .semibold))
                             .foregroundColor(p.b400)
                         ForEach(wird.refs) { r in
                             Button {
@@ -495,7 +495,7 @@ struct WirdRow: View {
                                 }
                             } label: {
                                 Text("\(r.icon)  \(r.title)")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.app(size: 11, weight: .semibold))
                                     .foregroundColor(p.b600)
                                     .lineLimit(1)
                                     .padding(.horizontal, 10)
@@ -524,7 +524,7 @@ struct Ghost: View {
     var body: some View {
         Button(action: tap) {
             Text(label)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.app(size: 12, weight: .semibold))
                 .foregroundColor(enabled ? p.b700 : p.b300)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -542,7 +542,7 @@ struct Notice: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(.app(size: 12))
             .foregroundColor(fg)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
@@ -574,7 +574,7 @@ struct Bars: View {
                         .frame(height: 64 * CGFloat(max(6, d.pct)) / 100)
                     if labels {
                         Text(String(d.date.suffix(2)).replacingOccurrences(of: "^0", with: "", options: .regularExpression))
-                            .font(.system(size: 9))
+                            .font(.app(size: 9))
                             .foregroundColor(p.b400)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
@@ -607,7 +607,7 @@ struct StatusLine: View {
             repo.store.pendingCount > 0 ? "بانتظار الإرسال: \(repo.store.pendingCount)" : nil,
         ].compactMap { $0 }
         Text(bits.joined(separator: " · "))
-            .font(.system(size: 11))
+            .font(.app(size: 11))
             .foregroundColor(p.b400)
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)

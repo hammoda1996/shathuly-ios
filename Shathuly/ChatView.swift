@@ -378,13 +378,13 @@ struct ChatView: View {
             if !model.loaded {
                 Spacer()
                 Text(model.error.isEmpty ? "جارٍ الجلب…" : model.error)
-                    .font(.system(size: 13)).foregroundColor(p.b500)
+                    .font(.app(size: 13)).foregroundColor(p.b500)
                 Spacer()
             } else {
                 list
             }
             if !note.isEmpty {
-                Text(note).font(.system(size: 12)).foregroundColor(p.b600)
+                Text(note).font(.app(size: 12)).foregroundColor(p.b600)
                     .frame(maxWidth: .infinity).padding(.vertical, 6).background(p.b50)
             }
             composer
@@ -441,7 +441,7 @@ struct ChatView: View {
         HStack(spacing: 10) {
             Button { shell.go("/chat") } label: {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 17, weight: .semibold)).foregroundColor(p.b500)
+                    .font(.app(size: 17, weight: .semibold)).foregroundColor(p.b500)
                     .frame(width: 34, height: 34)
             }
             .accessibilityLabel("رجوع")
@@ -455,9 +455,9 @@ struct ChatView: View {
                         Avatar(url: model.avatar, size: 38)
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(model.title).font(.system(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                        Text(model.title).font(.display(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
                         if !model.subtitle.isEmpty {
-                            Text(model.subtitle).font(.system(size: 11))
+                            Text(model.subtitle).font(.app(size: 11))
                                 .foregroundColor(model.subtitle == "حاضرٌ الآن" ? Color(hex: 0x10B981) : p.b500)
                                 .lineLimit(1)
                         }
@@ -475,7 +475,7 @@ struct ChatView: View {
                 }
                 Button { Task { await model.load() } } label: { Label("تحديث", systemImage: "arrow.clockwise") }
             } label: {
-                Image(systemName: "ellipsis.circle").font(.system(size: 20)).foregroundColor(p.b500)
+                Image(systemName: "ellipsis.circle").font(.app(size: 20)).foregroundColor(p.b500)
                     .frame(width: 36, height: 36)
             }
         }
@@ -486,15 +486,15 @@ struct ChatView: View {
 
     private func pinBar(_ m: ChatMsg) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(p.gold600)
+            Image(systemName: "pin.fill").font(.app(size: 12)).foregroundColor(p.gold600)
             VStack(alignment: .leading, spacing: 1) {
-                Text("رسالة مثبّتة · \(model.name(m.senderId))").font(.system(size: 11, weight: .bold)).foregroundColor(p.gold600)
-                Text(m.content).font(.system(size: 12)).foregroundColor(p.b700).lineLimit(1)
+                Text("رسالة مثبّتة · \(model.name(m.senderId))").font(.app(size: 11, weight: .bold)).foregroundColor(p.gold600)
+                Text(m.content).font(.app(size: 12)).foregroundColor(p.b700).lineLimit(1)
             }
             Spacer(minLength: 0)
             if model.canPin {
                 Button { Task { if let e = await model.pin(nil) { note = e } } } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundColor(p.b400)
+                    Image(systemName: "xmark").font(.app(size: 12, weight: .bold)).foregroundColor(p.b400)
                 }
             }
         }
@@ -511,7 +511,7 @@ struct ChatView: View {
                     Text(model.isRoom
                          ? "الغرف العامة للذكر والعلم والشعر، وتُفحص الرسائل قبل نشرها. واضغط رسالةً مسيئةً للإبلاغ عنها أو حظر كاتبها."
                          : "المحادثات الخاصة تُفحص رسائلها أيضاً حفظاً لأدب الملتقى. اضغط رسالةً للرد عليها أو نسخها أو الإبلاغ عنها.")
-                        .font(.system(size: 11)).foregroundColor(p.b500)
+                        .font(.app(size: 11)).foregroundColor(p.b500)
                         .multilineTextAlignment(.center)
                         .padding(10)
                         .background(RoundedRectangle(cornerRadius: 12).fill(p.surface.opacity(0.8)))
@@ -519,7 +519,7 @@ struct ChatView: View {
                     ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in
                         let prev = i > 0 ? model.messages[i - 1] : nil
                         if dayOf(m) != prev.map(dayOf) {
-                            Text(dayLabel(m)).font(.system(size: 10.5)).foregroundColor(p.b500)
+                            Text(dayLabel(m)).font(.app(size: 10.5)).foregroundColor(p.b500)
                                 .padding(.horizontal, 12).padding(.vertical, 4)
                                 .background(Capsule().fill(p.surface))
                                 .padding(.vertical, 6)
@@ -527,7 +527,7 @@ struct ChatView: View {
                         bubble(m).id(m.id)
                     }
                     if model.messages.isEmpty {
-                        Text("لا توجد رسائل بعد — ابدأ بالسلام.").font(.system(size: 13)).foregroundColor(p.b400)
+                        Text("لا توجد رسائل بعد — ابدأ بالسلام.").font(.app(size: 13)).foregroundColor(p.b400)
                             .padding(.vertical, 40)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -574,14 +574,14 @@ struct ChatView: View {
             VStack(alignment: .leading, spacing: 3) {
                 if !mine && model.isRoom {
                     Text(person?.name ?? (m.senderName.isEmpty ? "عضو" : m.senderName))
-                        .font(.system(size: 10.5, weight: .bold)).foregroundColor(p.b500)
+                        .font(.app(size: 10.5, weight: .bold)).foregroundColor(p.b500)
                 }
                 if !m.replyTo.isEmpty && !m.deleted {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(model.name(m.replySender)).font(.system(size: 10.5, weight: .bold))
+                        Text(model.name(m.replySender)).font(.app(size: 10.5, weight: .bold))
                             .foregroundColor(mine ? .white : p.primary)
                         Text(m.replyDeleted ? "حُذفت هذه الرسالة" : m.replyContent)
-                            .font(.system(size: 11.5)).lineLimit(2)
+                            .font(.app(size: 11.5)).lineLimit(2)
                             .foregroundColor(mine ? .white.opacity(0.85) : p.b600)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 5)
@@ -589,7 +589,7 @@ struct ChatView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(mine ? Color.white.opacity(0.15) : p.b50))
                 }
                 if m.deleted {
-                    Text("حُذفت هذه الرسالة").italic().font(.system(size: 13))
+                    Text("حُذفت هذه الرسالة").italic().font(.app(size: 13))
                         .foregroundColor(mine ? .white.opacity(0.8) : p.b400)
                 } else if m.kind == "image", let u = absURL(m.imageUrl) {
                     Button { shown = Shown(url: u) } label: {
@@ -611,7 +611,7 @@ struct ChatView: View {
                     Text(m.date.map { Clock.clock($0, tz: TimeZone.current.identifier) } ?? "")
                     if mine && !model.isRoom { tick(m) }
                 }
-                .font(.system(size: 9.5))
+                .font(.app(size: 9.5))
                 .foregroundColor(mine ? .white.opacity(0.75) : p.b400)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -629,7 +629,7 @@ struct ChatView: View {
 
     private func messageText(_ m: ChatMsg, _ mine: Bool) -> some View {
         Text(m.content)
-            .font(.system(size: 14.5))
+            .font(.app(size: 14.5))
             .foregroundColor(mine ? .white : p.b800)
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(.leading)
@@ -690,7 +690,7 @@ struct ChatView: View {
         if !model.isRoom && (model.blockedByMe || model.blockedMe) {
             HStack(spacing: 10) {
                 Text(model.blockedByMe ? "حظرتَ هذا العضو، فلا تراسله ولا يراسلك." : "لا يمكنك مراسلة هذا العضو.")
-                    .font(.system(size: 12.5)).foregroundColor(p.b600)
+                    .font(.app(size: 12.5)).foregroundColor(p.b600)
                 if model.blockedByMe {
                     PillButton(label: "إلغاء الحظر") { Task { note = await model.unblock() } }
                 }
@@ -705,8 +705,8 @@ struct ChatView: View {
                         Rectangle().fill(p.primary).frame(width: 3)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(editing != nil ? "تعديل رسالتك" : "الرد على \(model.name(r.senderId))")
-                                .font(.system(size: 11, weight: .bold)).foregroundColor(p.primary)
-                            Text(r.content).font(.system(size: 12)).foregroundColor(p.b600).lineLimit(1)
+                                .font(.app(size: 11, weight: .bold)).foregroundColor(p.primary)
+                            Text(r.content).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
                         }
                         Spacer()
                         Button {
@@ -722,12 +722,12 @@ struct ChatView: View {
                     TextField("اكتب رسالتك...", text: $text, axis: .vertical)
                         .lineLimit(1...5)
                         .focused($typing)
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                         .padding(.horizontal, 12).padding(.vertical, 9)
                         .background(RoundedRectangle(cornerRadius: 18).fill(p.b50))
                     Button { Task { await submit() } } label: {
                         Image(systemName: editing != nil ? "checkmark" : "paperplane.fill")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.app(size: 16, weight: .semibold))
                             .foregroundColor(.white)
                             .rotationEffect(.degrees(editing != nil ? 0 : 180))
                             .frame(width: 40, height: 40)
@@ -811,7 +811,7 @@ struct VoiceNote: View {
             HStack(spacing: 8) {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                 Text("🎤 " + Audio.clock(Double(ms) / 1000))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(size: 13, weight: .semibold))
             }
             .foregroundColor(mine ? .white : p.primary)
             .padding(.vertical, 4)

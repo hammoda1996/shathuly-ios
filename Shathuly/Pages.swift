@@ -14,7 +14,7 @@ struct PageHeader: View {
         HStack(spacing: 10) {
             Button { shell.back() } label: {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.app(size: 17, weight: .semibold))
                     .foregroundColor(p.b500)
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(p.b50))
@@ -22,7 +22,7 @@ struct PageHeader: View {
             .buttonStyle(Pressable())
             .accessibilityLabel("رجوع")
             Text(title)
-                .font(.system(size: 19, weight: .bold))
+                .font(.display(size: 20, weight: .bold))
                 .foregroundColor(p.b800)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -75,10 +75,10 @@ struct Panel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !title.isEmpty {
-                Text(title).font(.system(size: 14.5, weight: .bold)).foregroundColor(p.b700)
+                Text(title).font(.display(size: 14.5, weight: .bold)).foregroundColor(p.b700)
             }
             if !note.isEmpty {
-                Text(note).font(.system(size: 12)).foregroundColor(p.b500)
+                Text(note).font(.app(size: 12)).foregroundColor(p.b500)
                     .fixedSize(horizontal: false, vertical: true)
             }
             content()
@@ -98,8 +98,8 @@ struct InfoRow: View {
     var body: some View {
         if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.system(size: 11.5)).foregroundColor(p.b500)
-                Text(value).font(.system(size: 14)).foregroundColor(p.b800)
+                Text(label).font(.app(size: 11.5)).foregroundColor(p.b500)
+                Text(value).font(.app(size: 14)).foregroundColor(p.b800)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
@@ -117,7 +117,7 @@ struct FormNote: View {
     var body: some View {
         if !text.isEmpty {
             Text(text)
-                .font(.system(size: 12.5))
+                .font(.app(size: 12.5))
                 .foregroundColor(ok ? p.b600 : p.errFg)
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,7 +139,7 @@ struct WideButton: View {
         Button(action: tap) {
             HStack(spacing: 8) {
                 if busy { ProgressView().tint(secondary ? p.b600 : .white) }
-                Text(label).font(.system(size: 14.5, weight: .bold))
+                Text(label).font(.app(size: 14.5, weight: .bold))
             }
             .foregroundColor(secondary ? (danger ? p.errFg : p.b700) : .white)
             .frame(maxWidth: .infinity)
@@ -264,8 +264,8 @@ struct Flow: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        /* من اليمين إلى اليسار في العربيّة — كالموقع */
-        let rtl = subviews.layoutDirection == .rightToLeft
+        /* يُرصف من البداية؛ وSwiftUI يقلب التخطيطَ وحده في العربيّة فيبدأ من اليمين كالموقع —
+           (قلبُه هنا مرّةً أخرى كان يعكس الترتيب) */
         var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0
         for v in subviews {
             let s = v.sizeThatFits(.unspecified)
@@ -274,8 +274,7 @@ struct Flow: Layout {
                 x = 0
                 line = 0
             }
-            let px = rtl ? bounds.maxX - x - s.width : bounds.minX + x
-            v.place(at: CGPoint(x: px, y: bounds.minY + y), proposal: ProposedViewSize(s))
+            v.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(s))
             x += s.width + spacing
             line = max(line, s.height)
         }
@@ -287,12 +286,19 @@ struct SelectBox: View {
     @Environment(\.palette) private var p
     let text: String
     var wide = false
+    /// خياراتُ القائمة كلُّها — فيتّسع الصندوقُ لأطولها كما يفعل `<select>` في المتصفّح.
+    var options: [String] = []
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(text).font(.system(size: 12.5)).foregroundColor(p.b800).lineLimit(1)
+            ZStack(alignment: .leading) {
+                ForEach(options, id: \.self) { o in
+                    Text(o).font(.app(size: 12.5)).lineLimit(1).hidden()
+                }
+                Text(text).font(.app(size: 12.5)).foregroundColor(p.b800).lineLimit(1)
+            }
             if wide { Spacer(minLength: 0) }
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundColor(p.b500)
+            Image(systemName: "chevron.down").font(.app(size: 9, weight: .bold)).foregroundColor(p.b500)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .frame(maxWidth: wide ? .infinity : nil)
@@ -309,7 +315,7 @@ struct InputBox: View {
 
     var body: some View {
         TextField(hint, text: $text)
-            .font(.system(size: 14))
+            .font(.app(size: 14))
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
@@ -328,7 +334,7 @@ struct TextToggle: View {
     var body: some View {
         Button(action: tap) {
             Text(label)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.app(size: 12, weight: .semibold))
                 .foregroundColor(on ? (onFg ?? p.b700) : p.b500)
                 .padding(.horizontal, 10).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 12).fill(on ? (onBg ?? p.b50) : Color.clear))

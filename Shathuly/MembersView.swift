@@ -132,9 +132,9 @@ struct MembersView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("أعضاء \(Site.name)").font(.system(size: 22, weight: .bold)).foregroundColor(p.b800)
+                    Text("أعضاء \(Site.name)").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
                     Spacer()
-                    Text("\(list.count) عضو").font(.system(size: 12)).foregroundColor(p.b500)
+                    Text("\(list.count) عضو").font(.app(size: 12)).foregroundColor(p.b500)
                 }
                 filters(all)
                 if repo.members == nil {
@@ -185,7 +185,7 @@ struct MembersView: View {
             Flow(spacing: 8, lineSpacing: 8) {
                 Menu {
                     ForEach(Self.sorts, id: \.0) { s in Button(s.1) { sort = s.0 } }
-                } label: { SelectBox(text: Self.sorts.first { $0.0 == sort }?.1 ?? "بالحروف") }
+                } label: { SelectBox(text: Self.sorts.first { $0.0 == sort }?.1 ?? "بالحروف", options: Self.sorts.map { $0.1 }) }
                 TextToggle(label: "● المتّصلون الآن", on: onlyOnline, onBg: Color(hex: 0xD1FAE5), onFg: Color(hex: 0x047857)) { onlyOnline.toggle() }
                 TextToggle(label: "★ المشرفون فقط", on: onlyAdmins, onBg: p.gold500.opacity(0.15), onFg: p.gold600) { onlyAdmins.toggle() }
                 TextToggle(label: more ? "تصفيةٌ أقلّ" : "تصفيةٌ أوسع") { more.toggle() }
@@ -282,18 +282,18 @@ struct MembersView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(m.name.isEmpty ? "عضو" : m.name)
-                            .font(.system(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                            .font(.app(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
                         if !m.badge.isEmpty {
-                            Text(m.badge).font(.system(size: 10, weight: .semibold)).foregroundColor(p.gold600)
+                            Text(m.badge).font(.app(size: 10, weight: .semibold)).foregroundColor(p.gold600)
                                 .padding(.horizontal, 6).padding(.vertical, 1)
                                 .background(Capsule().fill(p.gold500.opacity(0.15)))
                                 .lineLimit(1)
                         }
                     }
                     Text(m.occupation.isEmpty ? "—" : m.occupation)
-                        .font(.system(size: 11.5)).foregroundColor(p.b500).lineLimit(1)
+                        .font(.app(size: 11.5)).foregroundColor(p.b500).lineLimit(1)
                     Text(m.online ? "حاضرٌ الآن" : m.lastSeen.map { "آخر ظهور " + Clock.ago($0) } ?? "لم يدخل بعد")
-                        .font(.system(size: 10.5, weight: m.online ? .semibold : .regular))
+                        .font(.app(size: 10.5, weight: m.online ? .semibold : .regular))
                         .foregroundColor(m.online ? Color(hex: 0x059669) : p.b400)
                         .lineLimit(1)
                 }
@@ -314,8 +314,8 @@ struct FilterChip: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(label).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-            if !icon.isEmpty { Image(systemName: icon).font(.system(size: 9, weight: .bold)) }
+            Text(label).font(.app(size: 12, weight: .semibold)).lineLimit(1)
+            if !icon.isEmpty { Image(systemName: icon).font(.app(size: 9, weight: .bold)) }
         }
         .foregroundColor(on ? .white : p.b700)
         .padding(.horizontal, 12).padding(.vertical, 7)

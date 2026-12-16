@@ -12,6 +12,40 @@ extension Color {
     }
 }
 
+/// خطّا الموقع: «تجوّل» (Tajawal) للنصوص، و«نوتو كوفي» (Noto Kufi Arabic) للعناوين —
+/// والملفّاتُ في `Fonts/` (من تطبيق أندرويد، برخصة OFL معها)، مسجّلةٌ في `UIAppFonts`.
+/// وبقياسٍ ثابتٍ كـ`.system(size:)` — فلا تكبر الصفحاتُ مع خطّ الجهاز فيختلّ تخطيطها.
+enum Typeface {
+    static func body(_ w: Font.Weight) -> String {
+        switch w {
+        case .medium: return "Tajawal-Medium"
+        /* الموقع يطلب ٦٠٠ و«تجوّل» بلا ٦٠٠ — فيأخذ المتصفّحُ العريض (٧٠٠)، وكذا هنا */
+        case .semibold, .bold, .heavy, .black: return "Tajawal-Bold"
+        default: return "Tajawal-Regular"
+        }
+    }
+
+    static func display(_ w: Font.Weight) -> String {
+        switch w {
+        case .medium, .semibold: return "NotoKufiArabic-SemiBold"
+        case .bold, .heavy, .black: return "NotoKufiArabic-Bold"
+        default: return "NotoKufiArabic-Regular"
+        }
+    }
+}
+
+extension Font {
+    /// نصُّ الموقع (Tajawal).
+    static func app(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom(Typeface.body(weight), fixedSize: size)
+    }
+
+    /// عنوانٌ كـ`font-display` في الموقع (Noto Kufi Arabic).
+    static func display(size: CGFloat, weight: Font.Weight = .bold) -> Font {
+        .custom(Typeface.display(weight), fixedSize: size)
+    }
+}
+
 /// ألوانُ الموقع — منقولةٌ من `Theme.kt` في أندرويد، وهي من ألوان الموقع نفسِه.
 /// فمن غيّر لوناً في الموقع غيّره هنا وهناك.
 struct Palette {
@@ -89,7 +123,7 @@ struct Chip: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: .semibold))
+            .font(.app(size: size, weight: .semibold))
             .foregroundColor(color ?? p.b600)
             .lineLimit(1)
             .padding(.horizontal, 8)

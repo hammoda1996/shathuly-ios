@@ -49,10 +49,10 @@ struct PrayerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("إعدادات الصلاة").font(.system(size: 22, weight: .bold)).foregroundColor(p.b800)
+                    Text("إعدادات الصلاة").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
                     Spacer()
                     Button("الرئيسية ←") { shell.go("/dashboard") }
-                        .font(.system(size: 12, weight: .semibold)).foregroundColor(p.b500)
+                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b500)
                 }
                 todayCard
                 if !loaded {
@@ -65,7 +65,7 @@ struct PrayerView: View {
                     HStack(spacing: 10) {
                         WideButton(label: saving ? "يُحفظ…" : "حفظ إعدادات الصلاة", busy: saving) { Task { await save() } }
                         Button { shell.go("/notifications") } label: {
-                            Text("بقيّةُ التنبيهات").font(.system(size: 13.5, weight: .bold)).foregroundColor(p.b700)
+                            Text("بقيّةُ التنبيهات").font(.app(size: 13.5, weight: .bold)).foregroundColor(p.b700)
                                 .padding(.horizontal, 16).padding(.vertical, 12)
                                 .background(RoundedRectangle(cornerRadius: 14).stroke(p.b200, lineWidth: 1))
                         }
@@ -95,19 +95,19 @@ struct PrayerView: View {
         } ?? []
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("أوقاتُ اليوم").font(.system(size: 15, weight: .bold)).foregroundColor(p.b800)
+                Text("أوقاتُ اليوم").font(.display(size: 15, weight: .bold)).foregroundColor(p.b800)
                 Spacer()
-                Text(place.isEmpty ? (repo.snap?.place ?? "") : place).font(.system(size: 11)).foregroundColor(p.b400)
+                Text(place.isEmpty ? (repo.snap?.place ?? "") : place).font(.app(size: 11)).foregroundColor(p.b400)
             }
             if rows.isEmpty {
-                Text("حدّد مدينتك أدناه لتظهر أوقاتُ الصلاة.").font(.system(size: 12)).foregroundColor(p.b500)
+                Text("حدّد مدينتك أدناه لتظهر أوقاتُ الصلاة.").font(.app(size: 12)).foregroundColor(p.b500)
             } else {
                 HStack(spacing: 2) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                         VStack(spacing: 3) {
-                            Text(r.0).font(.system(size: 10.5)).foregroundColor(r.2 ? p.b300 : p.b400)
+                            Text(r.0).font(.app(size: 10.5)).foregroundColor(r.2 ? p.b300 : p.b400)
                             Text(r.1.map { Clock.clock($0, tz: zone) } ?? "—")
-                                .font(.system(size: 11.5, weight: .bold)).foregroundColor(r.2 ? p.b400 : p.b600)
+                                .font(.app(size: 11.5, weight: .bold)).foregroundColor(r.2 ? p.b400 : p.b600)
                                 .lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity)
@@ -117,10 +117,10 @@ struct PrayerView: View {
                     Rectangle().fill(p.b50).frame(height: 1)
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         HStack {
-                            Text("\(next.0) بعد").font(.system(size: 11)).foregroundColor(p.b400)
+                            Text("\(next.0) بعد").font(.app(size: 11)).foregroundColor(p.b400)
                             Spacer()
                             Text(Clock.countdown(next.1.timeIntervalSince(Clock.now())))
-                                .font(.system(size: 14, weight: .bold)).foregroundColor(p.b800)
+                                .font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
                                 .monospacedDigit()
                         }
                     }
@@ -137,7 +137,7 @@ struct PrayerView: View {
         let cityList = cities[country] ?? []
         let m = methods.first { $0.id == method }
         return VStack(alignment: .leading, spacing: 14) {
-            Text("على أيّ بلدٍ تُحسب؟").font(.system(size: 16, weight: .bold)).foregroundColor(p.b800)
+            Text("على أيّ بلدٍ تُحسب؟").font(.display(size: 16, weight: .bold)).foregroundColor(p.b800)
             labeled("الدولة") {
                 Menu {
                     ForEach(countries, id: \.self) { c in Button(c) { country = c; city = "" } }
@@ -158,7 +158,7 @@ struct PrayerView: View {
                         ForEach(zones) { z in Button(z.label) { tz = z.id } }
                     } label: { SelectBox(text: zones.first { $0.id == tz }?.label ?? tz, wide: true) }
                     Button { tz = TimeZone.current.identifier } label: {
-                        Text("من جهازي").font(.system(size: 13, weight: .bold)).foregroundColor(p.b700)
+                        Text("من جهازي").font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
                             .padding(.horizontal, 14).padding(.vertical, 9)
                             .background(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
                     }
@@ -192,24 +192,25 @@ struct PrayerView: View {
     private var notifyCard: some View {
         let s = sounds.first { $0.id == sound }
         return VStack(alignment: .leading, spacing: 14) {
-            Text("التنبيهُ عند دخول الوقت").font(.system(size: 16, weight: .bold)).foregroundColor(p.b800)
+            Text("التنبيهُ عند دخول الوقت").font(.display(size: 16, weight: .bold)).foregroundColor(p.b800)
             hint("يُرفع الأذانُ في تطبيق الملتقى على هاتفك، ويعمل بلا شبكة — فالمواقيتُ محفوظةٌ فيه لعشرة أيّام.")
-            Text(notify.isEmpty ? "التنبيهُ مطفأ — اختر الصلوات التي يُنبَّه لها." : "التنبيهُ مُشعَلٌ على \(notify.count) من الصلوات الخمس.")
-                .font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
+            Text(notify.isEmpty ? "التنبيهُ مُطفأٌ — ولن يُؤذَّن لك حتّى تختار الصلوات أدناه." : "التنبيهُ مُشعَلٌ على \(notify.count) من الصلوات الخمس.")
+                .font(.app(size: 12, weight: .semibold)).foregroundColor(notify.isEmpty ? p.b500 : p.b700)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.b50.opacity(notify.isEmpty ? 0.6 : 1)))
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(0..<5, id: \.self) { i in
                     let on = notify.contains(letters[i])
+                    /* كالموقع: المختارةُ بحافّةٍ خضراء وخلفيّةٍ فاتحة، وغيرُها بحافّةٍ باهتة */
                     Button { toggle(i) } label: {
                         Text(names[i])
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundColor(on ? .white : p.b700)
+                            .font(.app(size: 14, weight: .semibold))
+                            .foregroundColor(on ? p.b800 : p.b400)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(RoundedRectangle(cornerRadius: 14).fill(on ? p.primary : p.surface))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? .clear : p.b200, lineWidth: 1))
+                            .padding(.vertical, 10)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.b50 : Color.clear))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? p.b500 : p.b200, lineWidth: 1))
                     }
                     .buttonStyle(Pressable())
                 }
@@ -230,10 +231,10 @@ struct PrayerView: View {
             if let s, !s.note.isEmpty { hint(s.note) }
             if sound.hasPrefix("adhan") {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(adhanText).font(.system(size: 12)).foregroundColor(p.b600)
+                    Text(adhanText).font(.app(size: 12)).foregroundColor(p.b600)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("وآبل لا تسمح لصوت الإشعار في الآيفون بأكثر من ثلاثين ثانية — فيُسمع أوّلُ الأذان.")
-                        .font(.system(size: 11)).foregroundColor(p.b400)
+                        .font(.app(size: 11)).foregroundColor(p.b400)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,15 +256,15 @@ struct PrayerView: View {
 
     private var adjustCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ضبطُ المواقيت").font(.system(size: 16, weight: .bold)).foregroundColor(p.b800)
+            Text("ضبطُ المواقيت").font(.display(size: 16, weight: .bold)).foregroundColor(p.b800)
             hint("حسابُنا فلكيٌّ على طريقة رابطة العالم الإسلاميّ. والمساجدُ تختلف عنها بدقائق: بلدٌ يؤذّن للعشاء على خمسَ عشرةَ درجةً وحسابُنا على سبعَ عشرة. فمن أراد أن يوافق تنبيهُه مسجدَه قدّم أو أخّر هنا — وأكثرُه \(adjustMax) دقيقة.")
             ForEach(0..<5, id: \.self) { i in
                 HStack(spacing: 10) {
-                    Text(names[i]).font(.system(size: 14, weight: .bold)).foregroundColor(p.b800)
+                    Text(names[i]).font(.app(size: 14, weight: .bold)).foregroundColor(p.b800)
                     Spacer()
                     stepper("−") { adjust[i] = max(-adjustMax, adjust[i] - 1) }
                     Text(adjust[i] == 0 ? "بلا ضبط" : adjust[i] > 0 ? "+\(adjust[i]) د" : "−\(-adjust[i]) د")
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(p.b600)
+                        .font(.app(size: 13, weight: .semibold)).foregroundColor(p.b600)
                         .frame(width: 70)
                     stepper("+") { adjust[i] = min(adjustMax, adjust[i] + 1) }
                 }
@@ -271,7 +272,7 @@ struct PrayerView: View {
                 .background(RoundedRectangle(cornerRadius: 14).stroke(p.b100, lineWidth: 1))
             }
             Button { adjust = [0, 0, 0, 0, 0] } label: {
-                Text("أعِدها كلَّها إلى الحساب").font(.system(size: 13, weight: .bold)).foregroundColor(p.b700)
+                Text("أعِدها كلَّها إلى الحساب").font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
                     .frame(maxWidth: .infinity).padding(.vertical, 11)
                     .background(RoundedRectangle(cornerRadius: 14).fill(p.b50))
             }
@@ -283,7 +284,7 @@ struct PrayerView: View {
 
     private func stepper(_ label: String, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
-            Text(label).font(.system(size: 16, weight: .bold)).foregroundColor(p.b700)
+            Text(label).font(.app(size: 16, weight: .bold)).foregroundColor(p.b700)
                 .frame(width: 34, height: 30)
                 .background(RoundedRectangle(cornerRadius: 10).stroke(p.b200, lineWidth: 1))
         }
@@ -294,13 +295,13 @@ struct PrayerView: View {
 
     private func labeled<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 12.5, weight: .bold)).foregroundColor(p.b700)
+            Text(title).font(.app(size: 12.5, weight: .bold)).foregroundColor(p.b700)
             content()
         }
     }
 
     private func hint(_ text: String) -> some View {
-        Text(text).font(.system(size: 11.5)).foregroundColor(p.b500)
+        Text(text).font(.app(size: 11.5)).foregroundColor(p.b500)
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -361,6 +362,10 @@ struct PrayerView: View {
             notify = "fdami"
             country = "تركيا"
             city = "إسطنبول"
+            tz = "Europe/Istanbul"
+            zones = [Zone(id: "Europe/Istanbul", label: "تركيا — إسطنبول")]
+            countries = ["سوريا", "تركيا", "لبنان"]
+            cities = ["تركيا": ["إسطنبول", "أنقرة", "غازي عنتاب"]]
             methods = [PickOpt(id: "diyanet", label: "رئاسةُ الشؤون الدينيّة التركيّة (Diyanet)", note: "المعمولُ به في تركيا — وعليه مواقيتُ مساجدها")]
             method = "diyanet"
             sounds = [PickOpt(id: "adhan", label: "أذانُ الملتقى", note: "التسجيلُ الذي اختاره الإشرافُ — يُرفع كاملاً، ويعمل بلا شبكة")]

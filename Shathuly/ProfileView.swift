@@ -83,7 +83,7 @@ struct ProfileView: View {
         SubPage(
             title: "حسابي",
             trailing: user.str("role") == "admin"
-                ? AnyView(Text("مشرف").font(.system(size: 11, weight: .semibold)).foregroundColor(p.b600)
+                ? AnyView(Text("مشرف").font(.app(size: 11, weight: .semibold)).foregroundColor(p.b600)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(Capsule().fill(p.sand100)))
                 : nil,
             refresh: { await load() }
@@ -115,7 +115,7 @@ struct ProfileView: View {
                     WideButton(label: "الخروج من الحساب", secondary: true) { askSignOut = true }
                     danger
                     Button { shell.go("/privacy") } label: {
-                        Text("سياسة الخصوصية").font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b600).underline()
+                        Text("سياسة الخصوصية").font(.app(size: 12.5, weight: .semibold)).foregroundColor(p.b600).underline()
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)
@@ -158,18 +158,18 @@ struct ProfileView: View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(user.str("full_name").isEmpty ? "عضو" : user.str("full_name"))
-                    .font(.system(size: 17, weight: .bold)).foregroundColor(p.b800)
-                Text(user.str("email")).font(.system(size: 12)).foregroundColor(p.b500)
+                    .font(.display(size: 17, weight: .bold)).foregroundColor(p.b800)
+                Text(user.str("email")).font(.app(size: 12)).foregroundColor(p.b500)
                     .environment(\.layoutDirection, .leftToRight)
                 PhotosPicker(selection: $avatarPick, matching: .images) {
                     Text(busy == "avatar" ? "جارٍ الرفع…" : user.str("avatar_url").isEmpty ? "أضف صورتك" : "تغيير الصورة")
-                        .font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
+                        .font(.app(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                 }
                 .disabled(busy == "avatar")
                 Text("تُفحص الصورة قبل قبولها: لتكن صورةً حقيقيّةً لوجهك ظاهراً واضحاً. ولا تُقبل رسمٌ ولا شعارٌ ولا منظرٌ ولا لقطةُ شاشة، ولا صورةٌ يخفى فيها الوجه أو يكون فيها أكثرُ من شخص.")
-                    .font(.system(size: 12.5, weight: .bold)).foregroundColor(p.errFg)
+                    .font(.app(size: 12.5, weight: .bold)).foregroundColor(p.errFg)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 14).fill(p.errBg))
@@ -195,9 +195,9 @@ struct ProfileView: View {
         if !missing.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("أتمِمْ بياناتك ليُفتح لك الملتقى")
-                    .font(.system(size: 14.5, weight: .bold)).foregroundColor(p.gold600)
+                    .font(.app(size: 14.5, weight: .bold)).foregroundColor(p.gold600)
                 Text("بقيت \(missing.count) خانات إلزامية: \(missing.joined(separator: "، ")). ولا تبلغ أقسامَ الملتقى حتى تُتمّها.")
-                    .font(.system(size: 12.5)).foregroundColor(p.b700)
+                    .font(.app(size: 12.5)).foregroundColor(p.b700)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(14)
@@ -212,16 +212,16 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(p.b800)
+                    Text(title).font(.display(size: 15, weight: .bold)).foregroundColor(p.b800)
                     if !sub.isEmpty {
-                        Text(sub).font(.system(size: 12)).foregroundColor(p.b500)
+                        Text(sub).font(.app(size: 12)).foregroundColor(p.b500)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let button, let tap {
                     Button(action: tap) {
-                        Text(button).font(.system(size: 12, weight: .semibold)).foregroundColor(p.b700)
+                        Text(button).font(.app(size: 12, weight: .semibold)).foregroundColor(p.b700)
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                     }
@@ -256,7 +256,7 @@ struct ProfileView: View {
                     button: nil, tap: nil) {
                 if google {
                     Button { Task { await unlinkGoogle() } } label: {
-                        Text(busy == "google" ? "…" : "فكّ الربط").font(.system(size: 12.5, weight: .semibold))
+                        Text(busy == "google" ? "…" : "فكّ الربط").font(.app(size: 12.5, weight: .semibold))
                             .foregroundColor(p.errFg).underline()
                     }
                     .buttonStyle(.plain)
@@ -276,7 +276,7 @@ struct ProfileView: View {
                 ForEach(blocked) { b in
                     HStack(spacing: 10) {
                         Avatar(url: b.avatar, size: 32)
-                        Text(b.name).font(.system(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
+                        Text(b.name).font(.app(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
                         Spacer()
                         PillButton(label: "إلغاء الحظر") { Task { await unblock(b.id) } }
                     }
@@ -302,9 +302,9 @@ struct ProfileView: View {
         Button { shell.go("/notifications") } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("التنبيهات").font(.system(size: 15, weight: .bold)).foregroundColor(p.b800)
+                    Text("التنبيهات").font(.display(size: 15, weight: .bold)).foregroundColor(p.b800)
                     Text("تفعيل الإشعارات على جهازك، وما يصلك منها، ومواعيد تذكير الأوراد.")
-                        .font(.system(size: 12)).foregroundColor(p.b500)
+                        .font(.app(size: 12)).foregroundColor(p.b500)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -320,16 +320,16 @@ struct ProfileView: View {
     private var fontCard: some View {
         let now = user.int("font_scale", 100)
         return VStack(alignment: .leading, spacing: 10) {
-            Text("حجم الخط").font(.system(size: 15, weight: .bold)).foregroundColor(p.b800)
+            Text("حجم الخط").font(.display(size: 15, weight: .bold)).foregroundColor(p.b800)
             Text("يُطبَّق على الموقع كلّه، ويُحفظ في حسابك فيتبعك على أجهزتك.")
-                .font(.system(size: 12)).foregroundColor(p.b500)
+                .font(.app(size: 12)).foregroundColor(p.b500)
             HStack(spacing: 8) {
                 ForEach([(90, "صغير", 13.0), (100, "عادي", 15.0), (115, "كبير", 17.0), (130, "كبير جداً", 19.0)], id: \.0) { v, label, size in
                     let on = now == v
                     Button { Task { await setFont(v) } } label: {
                         VStack(spacing: 2) {
-                            Text("أ").font(.system(size: CGFloat(size), weight: .bold))
-                            Text(label).font(.system(size: 10.5))
+                            Text("أ").font(.app(size: CGFloat(size), weight: .bold))
+                            Text(label).font(.app(size: 10.5))
                         }
                         .foregroundColor(on ? .white : p.b700)
                         .frame(maxWidth: .infinity)
@@ -379,7 +379,7 @@ struct ProfileView: View {
                     SelectBox(text: user.str("asr_madhhab") == "hanafi" ? "الحنفيّة — إذا صار ظلُّ الشيء مثليه" : "الجمهور — إذا صار ظلُّ الشيء مثلَه", wide: true)
                 }
                 Text("عليه يُحسب وقتُ العصر في صفحة الأوراد. وأوقاتُ الصلاة تُؤخذ من مدينتك ومن منطقتك الزمنيّة — وهذه تُضبط في صفحة «إعدادات الصلاة».")
-                    .font(.system(size: 11)).foregroundColor(p.b500)
+                    .font(.app(size: 11)).foregroundColor(p.b500)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -402,7 +402,7 @@ struct ProfileView: View {
                         Button("لم أدخل الخلوة بعد") { user["khalwa"] = false }
                         Button("دخلت الخلوة") { user["khalwa"] = true }
                     } label: { SelectBox(text: user.bool("khalwa") ? "دخلت الخلوة" : "لم أدخل الخلوة بعد", wide: true) }
-                    Text("إن كنت دخلتها فاخترها هنا.").font(.system(size: 11)).foregroundColor(p.b500)
+                    Text("إن كنت دخلتها فاخترها هنا.").font(.app(size: 11)).foregroundColor(p.b500)
                 }
                 yearRow
                 field("الإجازات", "ijazat", hint: "إجازة برواية حفص، إجازة في الحديث ...")
@@ -430,12 +430,12 @@ struct ProfileView: View {
             label("صور الإجازات أو ملفات PDF")
             HStack(spacing: 8) {
                 PhotosPicker(selection: $ijazaPick, matching: .images) {
-                    Text("إضافة ملف").font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
+                    Text("إضافة ملف").font(.app(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                 }
                 Button { pdfImport = true } label: {
-                    Text("إضافة PDF").font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
+                    Text("إضافة PDF").font(.app(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                 }
@@ -443,17 +443,17 @@ struct ProfileView: View {
             }
             .disabled(busy == "ijaza")
             if files.isEmpty {
-                Text("لم تُضف ملفاً بعد. تُقبل الصور وملفات PDF.").font(.system(size: 11.5)).foregroundColor(p.b500)
+                Text("لم تُضف ملفاً بعد. تُقبل الصور وملفات PDF.").font(.app(size: 11.5)).foregroundColor(p.b500)
             }
             ForEach(Array(files.enumerated()), id: \.offset) { i, f in
                 HStack {
                     Button { if let u = absURL(f) { openURL(u) } } label: {
                         Text((f.lowercased().hasSuffix(".pdf") ? "📄 ملف PDF" : "🖼️ صورة إجازة") + " \(i + 1)")
-                            .font(.system(size: 13, weight: .semibold)).foregroundColor(p.b600)
+                            .font(.app(size: 13, weight: .semibold)).foregroundColor(p.b600)
                     }
                     Spacer()
                     Button("حذف") { Task { await removeIjaza(f) } }
-                        .font(.system(size: 12, weight: .semibold)).foregroundColor(p.errFg)
+                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.errFg)
                         .disabled(busy == "ijaza")
                 }
             }
@@ -465,15 +465,15 @@ struct ProfileView: View {
 
     private var danger: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("حذف الحساب").font(.system(size: 15, weight: .bold)).foregroundColor(Color(hex: 0xB91C1C))
+            Text("حذف الحساب").font(.app(size: 15, weight: .bold)).foregroundColor(Color(hex: 0xB91C1C))
             Text("يُمحى حسابك وبياناتك كلُّها: اسمك وبريدك وهاتفك وصورتك وملفُّك وسجلُّ أورادك. وتبقى رسائلُك في الغرف باسم «عضو محذوف» فلا ينقطع سياقُ المحادثات. ولا رجعة في الحذف.")
-                .font(.system(size: 12)).foregroundColor(p.b600)
+                .font(.app(size: 12)).foregroundColor(p.b600)
                 .fixedSize(horizontal: false, vertical: true)
             Button("تفاصيل الحذف") { shell.go("/delete-account") }
-                .font(.system(size: 12, weight: .semibold)).foregroundColor(p.primary)
+                .font(.app(size: 12, weight: .semibold)).foregroundColor(p.primary)
             Button { askDelete = true } label: {
                 Text(busy == "delete" ? "جارٍ الحذف…" : "حذف حسابي نهائياً")
-                    .font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                    .font(.app(size: 14, weight: .bold)).foregroundColor(.white)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0xDC2626)))
             }
@@ -497,11 +497,11 @@ struct ProfileView: View {
     }
 
     private func label(_ t: String) -> some View {
-        Text(t).font(.system(size: 12)).foregroundColor(p.b500)
+        Text(t).font(.app(size: 12)).foregroundColor(p.b500)
     }
 
     private func boxed<V: View>(_ v: V) -> some View {
-        v.font(.system(size: 14))
+        v.font(.app(size: 14))
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
     }
@@ -562,9 +562,9 @@ struct ProfileView: View {
                     Text(user.str(k).isEmpty ? empty : user.str(k))
                         .foregroundColor(user.str(k).isEmpty ? p.b400 : p.b800)
                     Spacer()
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundColor(p.b400)
+                    Image(systemName: "chevron.down").font(.app(size: 11, weight: .bold)).foregroundColor(p.b400)
                 }
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
             }
@@ -614,7 +614,7 @@ struct ProfileView: View {
             HStack {
                 if raw.isEmpty {
                     Button("تحديد") { user["birth_date"] = "1990-01-01" }
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(size: 14, weight: .semibold))
                 } else {
                     DatePicker("", selection: date, in: ...Date(), displayedComponents: .date)
                         .labelsHidden()
@@ -669,9 +669,9 @@ struct ProfileView: View {
                 HStack {
                     Text(text).foregroundColor(juz > 0 ? p.b800 : p.b400)
                     Spacer()
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundColor(p.b400)
+                    Image(systemName: "chevron.down").font(.app(size: 11, weight: .bold)).foregroundColor(p.b400)
                 }
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
             }

@@ -18,7 +18,7 @@ struct HomeView: View {
                     VStack(spacing: 14) {
                         Image("Logo").resizable().scaledToFit().frame(width: 120, height: 120)
                         Text(repo.lastError.isEmpty ? "جارٍ الجلب…" : "\(repo.lastError) — اسحب الشاشةَ للأسفل لتُعاد المحاولة")
-                            .font(.system(size: 13))
+                            .font(.app(size: 13))
                             .foregroundColor(p.b500)
                             .multilineTextAlignment(.center)
                     }
@@ -103,16 +103,16 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 4) {
                 let hijri = Hijri.text(today, offset: s.hijriOffset)
                 Text(Clock.pretty(today) + (hijri.isEmpty ? "" : " · \(hijri)"))
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundColor(p.b500)
                 Text("\(greet())، \(s.firstName)")
-                    .font(.system(size: 21, weight: .bold))
+                    .font(.display(size: 20, weight: .bold))
                     .foregroundColor(p.b800)
             }
             Spacer()
             TimelineView(.periodic(from: .now, by: 15)) { ctx in
                 Text(Clock.latinClock(ctx.date.addingTimeInterval(Clock.skew), tz: s.tz))
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.display(size: 14, weight: .bold))
                     .foregroundColor(p.b600)
                     .environment(\.layoutDirection, .leftToRight)
                     .padding(.horizontal, 10)
@@ -136,16 +136,16 @@ struct HomeView: View {
                     IconBox(symbol: "person.crop.circle", tint: p.gold600, wash: p.gold500.opacity(0.15))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("أكمل بياناتك يا \(s.firstName)")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.app(size: 15, weight: .bold))
                             .foregroundColor(p.b800)
                         let n = h.missing.count
                         Text("بقيت \(n) \(n == 1 ? "خانة" : "خانات") — بها يعرفك إخوانك")
-                            .font(.system(size: 12))
+                            .font(.app(size: 12))
                             .foregroundColor(p.b500)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(h.completion)%")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.app(size: 15, weight: .bold))
                         .foregroundColor(p.gold600)
                 }
                 Track(value: Double(h.completion) / 100, fill: p.gold500, rest: p.b50)
@@ -173,10 +173,10 @@ struct HomeView: View {
                 Ring(pct: pct)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("أورادك اليوم")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.display(size: 17, weight: .bold))
                         .foregroundColor(p.b800)
                     Text("أنجزت \(done) من \(total)")
-                        .font(.system(size: 14))
+                        .font(.app(size: 14))
                         .foregroundColor(p.b500)
                         .padding(.top, 4)
                     Track(value: Double(pct) / 100, fill: p.b600, rest: p.b50)
@@ -290,14 +290,14 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(c.big)
-                        .font(.system(size: c.size, weight: .bold))
+                        .font(.display(size: c.size, weight: .bold))
                         .foregroundColor(c.color)
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
                     if c.pulse { PulseDot(color: p.gold500) }
                 }
                 Text(c.small)
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundColor(p.b500)
                     .lineLimit(2)
             }
@@ -330,11 +330,11 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("أحدث الأعضاء")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.display(size: 15, weight: .bold))
                     .foregroundColor(p.b700)
                 Spacer()
                 Button("عرض الكل") { shell.open(Site.tabs[5]) }
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(size: 12, weight: .semibold))
                     .foregroundColor(p.b500)
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -344,7 +344,7 @@ struct HomeView: View {
                             VStack(spacing: 6) {
                                 Avatar(url: m.avatar, size: 48)
                                 Text(m.firstName)
-                                    .font(.system(size: 11))
+                                    .font(.app(size: 11))
                                     .foregroundColor(p.b600)
                                     .lineLimit(1)
                             }
@@ -392,16 +392,16 @@ struct PrayersCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     Text("أوقات الصلاة")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.display(size: 15, weight: .bold))
                         .foregroundColor(strong)
                     Spacer()
                     let wx = s.weather.map { w in [w.text, w.temp.map { "\($0)°" } ?? ""].filter { !$0.isEmpty }.joined(separator: " ") } ?? ""
                     let place = [s.place, wx].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !place.isEmpty {
-                        Text(place).font(.system(size: 11)).foregroundColor(dim).lineLimit(1)
+                        Text(place).font(.app(size: 11)).foregroundColor(dim).lineLimit(1)
                     }
                     Image(systemName: "gearshape")
-                        .font(.system(size: 12))
+                        .font(.app(size: 12))
                         .foregroundColor(dim)
                 }
                 HStack(spacing: 0) {
@@ -413,10 +413,10 @@ struct PrayersCard: View {
                         let sun = idx < 0
                         VStack(spacing: 2) {
                             Text(label)
-                                .font(.system(size: 10.5, weight: on ? .bold : .regular))
+                                .font(.app(size: 10.5, weight: on ? .bold : .regular))
                                 .foregroundColor(on ? strong : sun ? faint : dim)
                             Text(at.map { Clock.clock($0, tz: s.tz) } ?? "—")
-                                .font(.system(size: 11.5, weight: .bold))
+                                .font(.app(size: 11.5, weight: .bold))
                                 .foregroundColor(on ? strong : sun ? faint : mid)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
@@ -443,11 +443,11 @@ struct PrayersCard: View {
                         .padding(.top, 12)
                     HStack {
                         Text("\(next.0) بعد")
-                            .font(.system(size: 11))
+                            .font(.app(size: 11))
                             .foregroundColor(dim)
                         Spacer()
                         Text(Clock.countdown(next.1.timeIntervalSince(now)))
-                            .font(.system(size: 15, weight: .bold).monospacedDigit())
+                            .font(.display(size: 15, weight: .bold).monospacedDigit())
                             .foregroundColor(p.gold600)
                             .environment(\.layoutDirection, .leftToRight)
                     }
@@ -455,7 +455,7 @@ struct PrayersCard: View {
                 }
                 if day.estimated {
                     Text("الفجرُ والعشاءُ تقديراً — لطول النهار في بلدك")
-                        .font(.system(size: 11))
+                        .font(.app(size: 11))
                         .foregroundColor(dim)
                         .padding(.top, 10)
                 }
@@ -488,11 +488,11 @@ struct PollCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(poll.question)
-                .font(.system(size: 15, weight: .bold))
+                .font(.app(size: 15, weight: .bold))
                 .foregroundColor(p.b800)
             let bits = ["\(poll.answers) إجابة"] + (poll.closesAt.map { ["يُغلق \(Clock.until($0))"] } ?? [])
             Text(bits.joined(separator: " · "))
-                .font(.system(size: 11))
+                .font(.app(size: 11))
                 .foregroundColor(p.b400)
                 .padding(.top, 4)
             ForEach(Array(poll.options.enumerated()), id: \.offset) { i, opt in
@@ -506,7 +506,7 @@ struct PollCard: View {
                             .background(Circle().fill(chosen ? p.b600 : .clear))
                             .frame(width: 16, height: 16)
                         Text(opt)
-                            .font(.system(size: 13, weight: chosen ? .bold : .regular))
+                            .font(.app(size: 13, weight: chosen ? .bold : .regular))
                             .foregroundColor(chosen ? p.b800 : p.b700)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -521,7 +521,7 @@ struct PollCard: View {
             }
             if failed {
                 Text("تعذّر إرسال الإجابة")
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundColor(p.errFg)
                     .padding(.top, 8)
             }
@@ -546,7 +546,7 @@ struct Ring: View {
                 .rotationEffect(.degrees(-90))
                 .animation(.easeOut(duration: 0.75), value: pct)
             Text("\(pct)%")
-                .font(.system(size: 17, weight: .bold))
+                .font(.display(size: 17, weight: .bold))
                 .foregroundColor(p.b700)
         }
         .frame(width: 72, height: 72)
@@ -560,7 +560,7 @@ struct Pill: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.app(size: 12, weight: .semibold))
             .foregroundColor(fg)
             .lineLimit(1)
             .padding(.horizontal, 10)
@@ -576,7 +576,7 @@ struct IconBox: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 18, weight: .semibold))
+            .font(.app(size: 18, weight: .semibold))
             .foregroundColor(tint)
             .frame(width: 40, height: 40)
             .background(RoundedRectangle(cornerRadius: 12).fill(wash))
@@ -597,12 +597,12 @@ struct LineCard: View {
             HStack(spacing: 12) {
                 if let icon { IconBox(symbol: icon.0, tint: icon.1, wash: icon.2) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(color)
-                    Text(line).font(.system(size: 12)).foregroundColor(p.b500)
+                    Text(title).font(.display(size: 15, weight: .bold)).foregroundColor(color)
+                    Text(line).font(.app(size: 12)).foregroundColor(p.b500)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(size: 13, weight: .semibold))
                     .foregroundColor(p.b300)
             }
             .padding(16)
@@ -642,7 +642,7 @@ struct Avatar: View {
                 }
             } else {
                 Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.45))
+                    .font(.app(size: size * 0.45))
                     .foregroundColor(p.b300)
             }
         }
@@ -676,27 +676,27 @@ struct GoogleLinkCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 if done {
                     Text("✓ رُبط حسابك بجوجل — تدخل به بعد اليوم بزرّ «المتابعة باستخدام Google».")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(size: 14, weight: .semibold))
                         .foregroundColor(p.b700)
                 } else {
                     HStack(alignment: .top, spacing: 12) {
                         Text("G")
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.app(size: 20, weight: .bold))
                             .foregroundColor(Color(hex: 0x4285F4))
                             .frame(width: 40, height: 40)
                             .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("جديد: الدخول بحساب جوجل")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.app(size: 15, weight: .bold))
                                 .foregroundColor(p.b800)
                             Text("اربط حسابك بجوجل مرّةً واحدة، ثمّ تدخل به بلمسةٍ دون كلمة مرور — ولو كان بريدُ جوجل غيرَ بريدك هنا.")
-                                .font(.system(size: 12))
+                                .font(.app(size: 12))
                                 .foregroundColor(p.b500)
                         }
                     }
                     Button(action: link) {
                         Text(busy ? "ننتظر جوجل…" : "اربط حسابي بجوجل")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.app(size: 14, weight: .semibold))
                             .foregroundColor(Color(hex: 0x1F1F1F))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
@@ -710,7 +710,7 @@ struct GoogleLinkCard: View {
                         Notice(text: error, bg: p.errBg, fg: p.errFg).padding(.top, 8)
                     }
                     Button("لاحقاً") { later = true }
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.app(size: 12, weight: .semibold))
                         .foregroundColor(p.b400)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 10)

@@ -29,7 +29,7 @@ struct WirdEditor: View {
             Form {
                 Section {
                     Text("لا يراه غيرك، ولا يدخل في نسبة الالتزام.")
-                        .font(.system(size: 12))
+                        .font(.app(size: 12))
                         .foregroundColor(p.b500)
                 }
                 Section(header: Text("اسم الورد")) {
@@ -38,12 +38,12 @@ struct WirdEditor: View {
                 Section {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("العدد").font(.system(size: 12)).foregroundColor(p.b500)
+                            Text("العدد").font(.app(size: 12)).foregroundColor(p.b500)
                             TextField("1", text: $target)
                                 .keyboardType(.numberPad)
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("الوحدة").font(.system(size: 12)).foregroundColor(p.b500)
+                            Text("الوحدة").font(.app(size: 12)).foregroundColor(p.b500)
                             TextField("مرة", text: $unit)
                         }
                     }
@@ -66,7 +66,7 @@ struct WirdEditor: View {
                 }
                 if !error.isEmpty {
                     Section {
-                        Text(error).font(.system(size: 13)).foregroundColor(p.errFg)
+                        Text(error).font(.app(size: 13)).foregroundColor(p.errFg)
                     }
                 }
                 if let wird {
@@ -94,7 +94,7 @@ struct WirdEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(busy ? "جارٍ الحفظ…" : "حفظ") { Task { await save() } }
                         .disabled(busy)
-                        .font(.body.bold())
+                        .font(.app(size: 17, weight: .bold))
                 }
             }
         }
@@ -171,26 +171,26 @@ struct WirdReader: View {
             HStack {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.app(size: 16, weight: .semibold))
                         .foregroundColor(p.b600)
                         .frame(width: 40, height: 40)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(wird.title)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.app(size: 16, weight: .bold))
                         .foregroundColor(p.b800)
                         .lineLimit(1)
                     let sub = [wird.target > 0 ? wird.amount : "", wird.description].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !sub.isEmpty {
-                        Text(sub).font(.system(size: 11)).foregroundColor(p.b500).lineLimit(1)
+                        Text(sub).font(.app(size: 11)).foregroundColor(p.b500).lineLimit(1)
                     }
                 }
                 Spacer()
                 Button { size = max(15, size - 2) } label: {
-                    Text("أ−").font(.system(size: 14, weight: .bold)).foregroundColor(p.b600).frame(width: 36, height: 36)
+                    Text("أ−").font(.app(size: 14, weight: .bold)).foregroundColor(p.b600).frame(width: 36, height: 36)
                 }
                 Button { size = min(40, size + 2) } label: {
-                    Text("أ+").font(.system(size: 18, weight: .bold)).foregroundColor(p.b600).frame(width: 36, height: 36)
+                    Text("أ+").font(.app(size: 18, weight: .bold)).foregroundColor(p.b600).frame(width: 36, height: 36)
                 }
             }
             .padding(.horizontal, 8)
@@ -199,7 +199,7 @@ struct WirdReader: View {
 
             ScrollView {
                 Text(wird.body)
-                    .font(.system(size: size))
+                    .font(.app(size: size))
                     .foregroundColor(p.b800)
                     .lineSpacing(size * 0.6)
                     .multilineTextAlignment(.leading)
@@ -216,7 +216,7 @@ struct WirdReader: View {
                     repo.toggle(wird, date: date, done: !done)
                 } label: {
                     Text(done ? "✓ علّمتَه مقروءاً — اضغط للتراجع" : "قرأتُه — علّمه")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.app(size: 15, weight: .bold))
                         .foregroundColor(done ? p.b700 : .white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)

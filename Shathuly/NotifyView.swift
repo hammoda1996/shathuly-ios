@@ -29,26 +29,31 @@ struct NotifyView: View {
     var body: some View {
         SubPage(
             title: "التنبيهات",
-            trailing: AnyView(Button("حسابي ←") { shell.go("/profile") }
-                .font(.system(size: 12, weight: .semibold)).foregroundColor(p.b500)),
+            trailing: AnyView(PillButton(label: "حسابي ←") { shell.go("/profile") }),
             refresh: { await load() }
         ) {
             if !loaded {
                 EmptyCard(text: error.isEmpty ? "جارٍ الجلب…" : error)
             } else {
-                Text("ثلاث خطوات: فعّل الإشعارات على جهازك، ثمّ اختر ما يصلك، ثمّ اضبط مواعيد تذكير الأوراد.")
-                    .font(.system(size: 12)).foregroundColor(p.b500)
-                    .fixedSize(horizontal: false, vertical: true)
-                device
-                what
-                when
+                /* كالموقع: بطاقةٌ واحدةٌ فيها الخطواتُ الثلاث صناديقَ بحافّة، ثمّ زرُّ الحفظ تحتها */
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("ثلاث خطوات: فعّل الإشعارات على جهازك، ثمّ اختر ما يصلك، ثمّ اضبط مواعيد تذكير الأوراد.")
+                        .font(.app(size: 12)).foregroundColor(p.b500)
+                        .fixedSize(horizontal: false, vertical: true)
+                    device
+                    what
+                    when
+                    Text("لا يُحفظ شيءٌ حتّى تضغط «حفظ التنبيهات» في أسفل الصفحة.")
+                        .font(.app(size: 11)).foregroundColor(p.b400)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
                 FormNote(text: note, ok: noteOk)
                 WideButton(label: busy == "save" ? "يُحفظ…" : "حفظ التنبيهات", busy: busy == "save") {
                     Task { await save() }
                 }
-                Text("لا يُحفظ شيءٌ حتّى تضغط «حفظ التنبيهات».")
-                    .font(.system(size: 11.5)).foregroundColor(p.b400)
-                    .frame(maxWidth: .infinity)
             }
         }
         .task { await load() }
@@ -56,24 +61,65 @@ struct NotifyView: View {
 
     // MARK: الأقسام
 
+    /// صندوقُ خطوةٍ بحافّةٍ خفيفة — كأقسام صفحة الموقع.
+    private func step<C: View>(_ title: String, _ note: String = "", @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.display(size: 14.5, weight: .bold)).foregroundColor(p.b800)
+            if !note.isEmpty {
+                Text(note).font(.app(size: 11.5)).foregroundColor(p.b500)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).stroke(p.b100, lineWidth: 1))
+    }
+
+    /// زرٌّ بحافّةٍ كأزرار الموقع الثانويّة.
+    private func outline(_ label: String, busy: Bool = false, wide: Bool = false, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            HStack(spacing: 6) {
+                if busy { ProgressView().controlSize(.small) }
+                Text(label).font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(maxWidth: wide ? .infinity : nil)
+            .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
+        }
+        .buttonStyle(Pressable())
+        .disabled(busy)
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text).font(.app(size: 12.5, weight: .bold)).foregroundColor(p.b700)
+    }
+
     private var device: some View {
-        Panel(title: "١ — تفعيل الإشعارات على هذا الجهاز") {
+        step("١ — تفعيل الإشعارات على هذا الجهاز", "تصلك الإشعارات حتّى والتطبيق مغلق. فعّلها مرّةً واحدةً على كلّ جهازٍ تستعمله.") {
             switch allowed {
             case .authorized, .provisional, .ephemeral:
                 Text(Push.ready && devices > 0
                      ? "مأذونٌ لنا، ولك \(devicesText(devices)) مسجَّلٌ عند الملتقى."
                      : "مأذونٌ لنا بالإشعارات على هذا الجهاز، وتنبيهُ الصلاة يصلك منه.")
-                    .font(.system(size: 13)).foregroundColor(p.b600)
+                    .font(.app(size: 12.5)).foregroundColor(p.b700)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                     .fixedSize(horizontal: false, vertical: true)
             case .denied:
-                Text("نظامُ الجهاز يمنع إشعاراتِنا — ولا يصلك شيءٌ حتّى تأذن من الإعدادات.")
-                    .font(.system(size: 13)).foregroundColor(p.errFg)
+                Text("نظامُ الجهاز يمنع إشعاراتِنا — ولا يصلك شيءٌ حتّى تأذن بها من إعدادات الجهاز ثمّ تعود.")
+                    .font(.app(size: 12.5)).foregroundColor(p.errFg)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.errBg))
                     .fixedSize(horizontal: false, vertical: true)
-                WideButton(label: "فتح إعدادات الجهاز", secondary: true) {
+                outline("فتح إعدادات الجهاز", wide: true) {
                     if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
                 }
             default:
-                WideButton(label: "السماح بالإشعارات", secondary: true) {
+                outline("السماح بالإشعارات", wide: true) {
                     Task {
                         await Push.register()
                         await readPermission()
@@ -81,74 +127,85 @@ struct NotifyView: View {
                 }
             }
             if Push.ready && (allowed == .authorized || allowed == .provisional) {
-                WideButton(label: "إشعارٌ تجريبيّ الآن", busy: busy == "test", secondary: true) {
-                    Task { await pushTest() }
-                }
+                outline("إرسال إشعار تجريبي الآن", busy: busy == "test") { Task { await pushTest() } }
             }
         }
     }
 
     private var what: some View {
-        Panel(title: "٢ — ما الذي يصلك؟", note: "اختر ما تحبّ أن يُنبّهك الملتقى إليه.") {
-            toggle("رسائلُ المحادثات", "عند وصول رسالةٍ جديدةٍ إليك", $msgs)
-            toggle("المجالسُ والأسئلة", "عند نشر مجلسٍ أو طرح سؤالٍ جديد", $majalis)
-            toggle("المكتبة", "عند إضافة كتابٍ أو تسجيلٍ جديد", $library)
-            toggle("تذكيرُ الأوراد", "في الوقت الذي تختاره أدناه", $awrad)
-            Divider()
+        step("٢ — ما الذي يصلك؟", "اختر ما تحبّ أن يُنبّهك الملتقى إليه.") {
+            VStack(alignment: .leading, spacing: 14) {
+                check("رسائلُ المحادثات", "عند وصول رسالةٍ جديدةٍ إليك", $msgs)
+                check("المجالسُ والأسئلة", "عند نشر مجلسٍ أو طرح سؤالٍ جديد", $majalis)
+                check("المكتبة", "عند إضافة كتابٍ أو تسجيلٍ جديد", $library)
+                check("تذكيرُ الأوراد", "في الوقت الذي تختاره أدناه", $awrad)
+            }
             MajalisRemind(always: true)
         }
     }
 
     private var when: some View {
-        Panel(title: "٣ — مواعيدُ تذكير الأوراد",
-              note: "يصلك التذكيرُ بما بقي من أورادك، ولا يصلك شيءٌ إن أتممتها.") {
-            HStack {
-                Text("المنطقة الزمنيّة").font(.system(size: 13)).foregroundColor(p.b700)
-                Spacer()
-                Menu {
-                    Button("تحديدُها من الجهاز") { timezone = TimeZone.current.identifier }
-                    ForEach(zones) { z in Button(z.label) { timezone = z.id } }
-                } label: {
-                    FilterChip(label: zoneLabel, on: false)
-                }
-            }
+        step("٣ — مواعيدُ تذكير الأوراد", "يصلك التذكيرُ بما بقي من أورادك، ولا يصلك شيءٌ إن أتممتها.") {
+            label("المنطقة الزمنيّة")
+            Menu {
+                ForEach(zones) { z in Button(z.label) { timezone = z.id } }
+            } label: { SelectBox(text: zoneLabel, wide: true) }
+            outline("تحديد المنطقة تلقائياً") { timezone = TimeZone.current.identifier }
             Text("الوقتُ عندك الآن: \(Clock.clock(Clock.now(), tz: timezone))")
-                .font(.system(size: 11.5)).foregroundColor(p.b500)
-            timeRow("وقتُ التذكير على التطبيق", $pushTime)
-                .opacity(awrad ? 1 : 0.5)
-            Divider()
-            toggle("تذكيرٌ عبر واتساب أيضاً", "", $waOn)
-            if waOn {
-                timeRow("وقتُ رسالة الواتساب", $waTime)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("رقمُ الواتساب").font(.system(size: 12)).foregroundColor(p.b500)
-                    TextField("+90 5xx xxx xx xx", text: $waPhone)
-                        .keyboardType(.phonePad)
-                        .environment(\.layoutDirection, .leftToRight)
-                        .font(.system(size: 14))
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
-                    Text("بمفتاح دولته، هكذا: ‎+90 5xx xxx xx xx").font(.system(size: 11)).foregroundColor(p.b400)
-                }
-                WideButton(label: "تجربةُ رسالة واتساب", busy: busy == "wa", secondary: true) {
-                    Task { await waTest() }
+                .font(.app(size: 11)).foregroundColor(p.b400)
+            Divider().padding(.vertical, 2)
+            VStack(alignment: .leading, spacing: 6) {
+                label("وقتُ التذكير على التطبيق")
+                timeBox($pushTime)
+            }
+            .opacity(awrad ? 1 : 0.5)
+            VStack(alignment: .leading, spacing: 12) {
+                check("تذكيرٌ عبر واتساب أيضاً", "", $waOn)
+                if waOn {
+                    VStack(alignment: .leading, spacing: 6) {
+                        label("وقتُ رسالة الواتساب")
+                        timeBox($waTime)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        label("رقمُ الواتساب")
+                        TextField("+90 5xx xxx xx xx", text: $waPhone)
+                            .keyboardType(.phonePad)
+                            .environment(\.layoutDirection, .leftToRight)
+                            .font(.app(size: 14))
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
+                        Text("بمفتاح دولته، هكذا: \u{200E}+90 5xx xxx xx xx").font(.app(size: 11)).foregroundColor(p.b400)
+                    }
+                    outline("تجربة رسالة واتساب", busy: busy == "wa") { Task { await waTest() } }
                 }
             }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14).stroke(p.b100, lineWidth: 1))
         }
     }
 
-    private func toggle(_ title: String, _ sub: String, _ on: Binding<Bool>) -> some View {
-        Toggle(isOn: on) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(p.b800)
-                if !sub.isEmpty { Text(sub).font(.system(size: 11.5)).foregroundColor(p.b500) }
+    /// خانةُ اختيارٍ كالموقع: المربّعُ في البداية، ثمّ العنوانُ وشرحُه.
+    private func check(_ title: String, _ sub: String, _ on: Binding<Bool>) -> some View {
+        Button { on.wrappedValue.toggle() } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: on.wrappedValue ? "checkmark.square.fill" : "square")
+                    .font(.app(size: 20))
+                    .foregroundColor(on.wrappedValue ? p.primary : p.b300)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.app(size: 14.5, weight: .bold)).foregroundColor(p.b800)
+                    if !sub.isEmpty { Text(sub).font(.app(size: 11.5)).foregroundColor(p.b500) }
+                }
+                Spacer(minLength: 0)
             }
+            .contentShape(Rectangle())
         }
-        .tint(p.primary)
+        .buttonStyle(.plain)
     }
 
-    /// وقتٌ «HH:mm» يُختار بعجلة الساعة.
-    private func timeRow(_ title: String, _ value: Binding<String>) -> some View {
+    /// وقتٌ «HH:mm» في صندوقٍ كحقل الوقت في الموقع.
+    private func timeBox(_ value: Binding<String>) -> some View {
         let date = Binding<Date>(
             get: {
                 let parts = value.wrappedValue.split(separator: ":").compactMap { Int($0) }
@@ -163,11 +220,10 @@ struct NotifyView: View {
             }
         )
         return HStack {
-            Text(title).font(.system(size: 13)).foregroundColor(p.b700)
-            Spacer()
             DatePicker("", selection: date, displayedComponents: .hourAndMinute)
                 .labelsHidden()
                 .environment(\.locale, Locale(identifier: "en_GB"))
+            Spacer(minLength: 0)
         }
     }
 
@@ -193,6 +249,8 @@ struct NotifyView: View {
     private func load() async {
         await readPermission()
         if Demo.on {
+            timezone = "Europe/Istanbul"
+            zones = [Zone(id: "Europe/Istanbul", label: "تركيا — إسطنبول")]
             loaded = true
             return
         }

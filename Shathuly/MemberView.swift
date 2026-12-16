@@ -142,18 +142,18 @@ struct MemberView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(m.name.isEmpty ? "عضو" : m.name)
-                            .font(.system(size: 19, weight: .bold)).foregroundColor(p.b800)
+                            .font(.display(size: 19, weight: .bold)).foregroundColor(p.b800)
                         let badge = !m.title.isEmpty ? m.title : m.isAdmin ? "مشرف" : m.roomsOfficer ? "مسؤول المذاكرات" : ""
                         if !badge.isEmpty { GoldChip(text: badge) }
                     }
                     if !m.place.isEmpty {
-                        Text(m.place).font(.system(size: 12)).foregroundColor(p.b500)
+                        Text(m.place).font(.app(size: 12)).foregroundColor(p.b500)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !m.bio.isEmpty {
-                Text(m.bio).font(.system(size: 13.5)).foregroundColor(p.b700)
+                Text(m.bio).font(.app(size: 13.5)).foregroundColor(p.b700)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
@@ -166,7 +166,7 @@ struct MemberView: View {
                 if !m.waURL.isEmpty, let u = URL(string: m.waURL) {
                     Button { openURL(u) } label: {
                         Label("محادثة واتساب", systemImage: "phone.circle")
-                            .font(.system(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x059669))
+                            .font(.app(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x059669))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)
@@ -194,10 +194,10 @@ struct MemberView: View {
     /// سطرُ «اسمٌ … قيمة» في جدول البيانات — والخالي «—» كالموقع.
     private func tableRow(_ label: String, _ value: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(label).font(.system(size: 12.5, weight: .bold)).foregroundColor(p.b700)
+            Text(label).font(.app(size: 12.5, weight: .bold)).foregroundColor(p.b700)
             Spacer(minLength: 8)
             Text(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : value)
-                .font(.system(size: 13.5)).foregroundColor(p.b800)
+                .font(.app(size: 13.5)).foregroundColor(p.b800)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -239,7 +239,7 @@ struct MemberView: View {
             if !m.ijazaFiles.isEmpty {
                 Rectangle().fill(p.b50).frame(height: 1)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("وثائق الإجازات").font(.system(size: 12.5, weight: .bold)).foregroundColor(p.b700)
+                    Text("وثائق الإجازات").font(.app(size: 12.5, weight: .bold)).foregroundColor(p.b700)
                     ForEach(Array(m.ijazaFiles.enumerated()), id: \.offset) { i, f in
                         let pdf = f.lowercased().hasSuffix(".pdf")
                         Button {
@@ -247,7 +247,7 @@ struct MemberView: View {
                             if pdf { openURL(u) } else { shown = Shown(url: u) }
                         } label: {
                             Text((pdf ? "📄 ملف PDF" : "🖼️ صورة إجازة") + " \(i + 1)")
-                                .font(.system(size: 13, weight: .semibold)).foregroundColor(p.b600)
+                                .font(.app(size: 13, weight: .semibold)).foregroundColor(p.b600)
                         }
                     }
                 }
@@ -260,7 +260,7 @@ struct MemberView: View {
 
     private func adminPart(_ m: MemberProfile) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("بيانات خاصة بالإشراف").font(.system(size: 14.5, weight: .bold)).foregroundColor(p.b700)
+            Text("بيانات خاصة بالإشراف").font(.display(size: 14.5, weight: .bold)).foregroundColor(p.b700)
                 .padding(.top, 10)
             table([
                 ("البريد الإلكتروني", m.email),
@@ -283,7 +283,7 @@ struct MemberView: View {
             if blocked { Task { await setBlocked(false) } } else { askBlock = true }
         } label: {
             Text(blocked ? "إلغاء حظر هذا العضو" : "حظر هذا العضو")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.app(size: 13, weight: .semibold))
                 .foregroundColor(blocked ? p.b600 : p.errFg)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)

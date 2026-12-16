@@ -418,14 +418,14 @@ struct TasbihButton: View {
         let n = tasbih.day.wird ? 0 : tasbih.count
         Button { tasbih.show() } label: {
             Text("📿")
-                .font(.system(size: 24))
+                .font(.app(size: 24))
                 .frame(width: 56, height: 56)
                 .background(Circle().fill(p.primary))
                 .shadow(color: .black.opacity(0.2), radius: 6, x: 0, y: 3)
                 .overlay(alignment: .topTrailing) {
                     if n > 0 {
                         Text(n > 999 ? "999+" : "\(n)")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.app(size: 10, weight: .bold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 5)
                             .frame(minWidth: 20, minHeight: 20)
@@ -469,8 +469,8 @@ struct TasbihScreen: View {
         .overlay(alignment: .top) {
             if let b = tasbih.banner {
                 VStack(spacing: 2) {
-                    Text(b.0).font(.system(size: 14, weight: .bold))
-                    if !b.1.isEmpty { Text(b.1).font(.system(size: 12)).opacity(0.9) }
+                    Text(b.0).font(.app(size: 14, weight: .bold))
+                    if !b.1.isEmpty { Text(b.1).font(.app(size: 12)).opacity(0.9) }
                 }
                 .foregroundColor(.white)
                 .multilineTextAlignment(.center)
@@ -502,12 +502,12 @@ struct TasbihScreen: View {
             : tasbih.count > 0
         return HStack(spacing: 8) {
             Text("📿 المسبحة")
-                .font(.system(size: 17, weight: .bold))
+                .font(.app(size: 17, weight: .bold))
                 .foregroundColor(p.b700)
             Spacer()
             Button { tasbih.reset() } label: {
                 Text("↺ تصفير")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.app(size: 14, weight: .bold))
                     .foregroundColor(Color(hex: 0xDC2626))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -516,7 +516,7 @@ struct TasbihScreen: View {
             .opacity(canReset ? 1 : 0.4)
             Button { tasbih.close() } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.app(size: 17, weight: .semibold))
                     .foregroundColor(p.b700)
                     .frame(width: 40, height: 40)
             }
@@ -536,7 +536,7 @@ struct TasbihScreen: View {
     private func tab(_ label: String, on: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Text(label)
-                .font(.system(size: 14, weight: .bold))
+                .font(.app(size: 14, weight: .bold))
                 .foregroundColor(on ? .white : p.b600)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 7)
@@ -563,7 +563,7 @@ struct TasbihScreen: View {
     private func chip(_ label: String, on: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Text(label)
-                .font(.system(size: 14, weight: .bold))
+                .font(.app(size: 14, weight: .bold))
                 .foregroundColor(on ? p.b800 : p.b500)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -583,13 +583,13 @@ struct TasbihScreen: View {
                     Button { tasbih.choose(i) } label: {
                         HStack(spacing: 6) {
                             Text(i.title)
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.app(size: 12, weight: .bold))
                                 .foregroundColor(on ? .white : d ? p.b400 : p.b700)
                                 .lineLimit(1)
                                 .frame(maxWidth: 144)
                                 .fixedSize()
                             Text(d ? "✓" : later ? "⏱" : n > 0 ? "\(n)/\(i.target)" : "\(i.target)")
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.app(size: 12, weight: .bold))
                                 .foregroundColor(on ? .white.opacity(0.8) : p.b400)
                         }
                         .padding(.horizontal, 12)
@@ -612,12 +612,12 @@ struct TasbihScreen: View {
                 Spacer(minLength: 0)
                 if let cur {
                     Text(cur.title)
-                        .font(.system(size: 21, weight: .bold))
+                        .font(.app(size: 21, weight: .bold))
                         .foregroundColor(p.b800)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                     (Text(cur.atLabel) + Text(tasbih.wirdTitle(cur.awradId).map { " · يُعلَّم به «\($0)»" } ?? "").foregroundColor(p.gold600))
-                        .font(.system(size: 12))
+                        .font(.app(size: 12))
                         .foregroundColor(p.b500)
                         .multilineTextAlignment(.center)
                 }
@@ -625,7 +625,7 @@ struct TasbihScreen: View {
                     .scaleEffect(1)
                 totalLine(cur: cur, list: list)
                 Text("انقر في أيّ مكانٍ من هذه المساحة للعدّ")
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundColor(p.b300)
                 Spacer(minLength: 0)
             }
@@ -672,12 +672,12 @@ struct TasbihScreen: View {
             }
             VStack(spacing: 12) {
                 Text("\(shown)")
-                    .font(.system(size: side * (cur != nil ? 0.24 : 0.26), weight: .bold, design: .rounded))
+                    .font(.app(size: side * (cur != nil ? 0.24 : 0.26), weight: .bold, design: .rounded))
                     .foregroundColor(p.b800)
                     .minimumScaleFactor(0.4)
                     .lineLimit(1)
                 Text(label ?? (target > 0 ? "من \(target)" : "بلا حدّ"))
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundColor(p.b400)
             }
         }
@@ -690,14 +690,14 @@ struct TasbihScreen: View {
     private func totalLine(cur: TasbihItem?, list: [TasbihItem]) -> some View {
         if cur != nil {
             Text("\(list.filter { tasbih.isDone($0) }.count) من \(list.count) أورادٍ اليوم")
-                .font(.system(size: 12))
+                .font(.app(size: 12))
                 .foregroundColor(p.b500)
         } else {
             let t = tasbih.target, c = tasbih.count
             let full = t > 0 && c > 0 && c % t == 0
             let round = t > 0 ? (c - (full ? 1 : 0)) / t + 1 : 0
             (Text(t > 0 && round > 1 ? "الدورة \(round) · " : "").bold() + Text("المجموع ") + Text("\(c)").bold())
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .foregroundColor(p.b500)
         }
     }
@@ -707,23 +707,23 @@ struct TasbihScreen: View {
         VStack(spacing: 12) {
             if list.isEmpty {
                 Text("لم تُضَف أورادٌ للمسبحة بعد")
-                    .font(.system(size: 18, weight: .bold)).foregroundColor(p.b700)
+                    .font(.app(size: 18, weight: .bold)).foregroundColor(p.b700)
                 Text("يضعها المشرفون، فتظهر هنا بأعدادها وأوقاتها.")
-                    .font(.system(size: 14)).foregroundColor(p.b500)
+                    .font(.app(size: 14)).foregroundColor(p.b500)
             } else if list.allSatisfy({ tasbih.isDone($0) }) {
-                Text("✓").font(.system(size: 36)).foregroundColor(p.b800)
+                Text("✓").font(.app(size: 36)).foregroundColor(p.b800)
                 Text("أتممت أوراد المسبحة اليوم")
-                    .font(.system(size: 18, weight: .bold)).foregroundColor(p.b700)
-                Text("بارك الله فيك").font(.system(size: 14)).foregroundColor(p.b500)
+                    .font(.app(size: 18, weight: .bold)).foregroundColor(p.b700)
+                Text("بارك الله فيك").font(.app(size: 14)).foregroundColor(p.b500)
             } else {
                 Text("لم يحضر وقتُ وردٍ بعد")
-                    .font(.system(size: 18, weight: .bold)).foregroundColor(p.b700)
+                    .font(.app(size: 18, weight: .bold)).foregroundColor(p.b700)
                 if let up = tasbih.upcoming {
                     Text("\(tasbih.nextLine(up)) — \(up.atLabel)")
-                        .font(.system(size: 14)).foregroundColor(p.b500)
+                        .font(.app(size: 14)).foregroundColor(p.b500)
                 }
                 Text("ويمكنك اختيارُ أيّ وردٍ من الأعلى")
-                    .font(.system(size: 12)).foregroundColor(p.b300)
+                    .font(.app(size: 12)).foregroundColor(p.b300)
             }
         }
         .multilineTextAlignment(.center)
