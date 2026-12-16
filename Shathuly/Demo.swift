@@ -224,3 +224,48 @@ extension Demo {
         ]
     }
 }
+
+extension Demo {
+    static let bookId = "00000000-0000-4000-8000-000000000002"
+    static let threadId = "00000000-0000-4000-8000-000000000003"
+
+    /// مادّةُ نصٍّ صوريّة — للتصوير.
+    static func book() -> JSON {
+        [
+            "id": bookId, "title": "الحكم العطائيّة", "author": "ابن عطاء الله السكندريّ",
+            "category": "التصوّف", "kind": "text", "description": "متنٌ في السلوك يُقرأ ويُشرح في المجالس.",
+            "body": "مِن علامة الاعتماد على العمل نقصانُ الرجاء عند وجود الزلل.\n\nإرادتُك التجريدَ مع إقامة الله إيّاك في الأسباب من الشهوة الخفيّة، وإرادتُك الأسبابَ مع إقامة الله إيّاك في التجريد انحطاطٌ عن الهمّة العليّة.\n\nسوابقُ الهمم لا تخرق أسوارَ الأقدار.",
+        ]
+    }
+
+    /// محادثةٌ صوريّة في غرفة — للتصوير.
+    static func thread() -> JSON {
+        let people: [JSON] = [
+            ["id": "me", "full_name": "محمد الخير"],
+            ["id": "u1", "full_name": "أحمد العلي", "online": true],
+            ["id": "u2", "full_name": "يوسف الشامي", "is_admin": true],
+        ]
+        let rows: [(String, String, String, String)] = [
+            ("m1", "u2", "السلام عليكم ورحمة الله، موعد المجلس الليلة بعد العشاء بإذن الله.", ""),
+            ("m2", "u1", "وعليكم السلام ورحمة الله، جزاكم الله خيراً.", ""),
+            ("m3", "me", "بارك الله فيكم، هل يُقرأ فيه من الحكم العطائيّة؟", ""),
+            ("m4", "u2", "نعم، نبدأ من الحكمة العاشرة.", "m3"),
+            ("m5", "u1", "اللهمّ صلِّ على سيّدنا محمّد وعلى آله وصحبه وسلّم", ""),
+        ]
+        var msgs: [JSON] = []
+        for (i, r) in rows.enumerated() {
+            var m: JSON = ["id": r.0, "sender_id": r.1, "content": r.2,
+                           "created_at": "2026-12-16T1\(i):1\(i):00.000Z", "kind": "text"]
+            if !r.3.isEmpty {
+                m["reply_to"] = r.3
+                m["reply_sender_id"] = "me"
+                m["reply_content"] = "بارك الله فيكم، هل يُقرأ فيه من الحكم العطائيّة؟"
+            }
+            msgs.append(m)
+        }
+        return [
+            "conversation": ["id": threadId, "type": "room", "title": "الساحة العامة"],
+            "members": people, "messages": msgs, "can_pin": false,
+        ]
+    }
+}

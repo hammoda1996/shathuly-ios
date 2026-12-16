@@ -93,6 +93,12 @@ final class ThreadModel: ObservableObject {
     init(id: String) { self.id = id }
 
     func load() async {
+        if Demo.on {
+            me = "me"
+            apply(Demo.thread(), full: true)
+            loaded = true
+            return
+        }
         if me.isEmpty { me = await Me.id() }
         do {
             let o = try await Net.get("/api/chat/\(id)")
@@ -168,6 +174,7 @@ final class ThreadModel: ObservableObject {
 
     func start() {
         stop()
+        if Demo.on { return }
         live = Task { [weak self] in await self?.stream() }
         poll = Task { [weak self] in
             while !Task.isCancelled {

@@ -535,6 +535,10 @@ struct BookView: View {
     // MARK: الأفعال
 
     private func load() async {
+        if Demo.on {
+            item = BookItem.parse(Demo.book())
+            return
+        }
         do {
             let o = try await Net.get("/api/library/\(itemId)")
             guard let it = o.obj("item") else { throw ApiError(code: 404, message: "المادة غير موجودة") }
