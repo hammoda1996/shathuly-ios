@@ -5,6 +5,7 @@ import UserNotifications
 /// تذكير الأوراد على التطبيق وعلى واتساب. ولا يُحفظ شيءٌ حتّى «حفظ التنبيهات»
 /// (`/api/app/v1/notify`).
 struct NotifyView: View {
+    @EnvironmentObject private var shell: Shell
     @Environment(\.palette) private var p
 
     @State private var loaded = false
@@ -26,10 +27,18 @@ struct NotifyView: View {
     @State private var noteOk = false
 
     var body: some View {
-        SubPage(title: "التنبيهات", refresh: { await load() }) {
+        SubPage(
+            title: "التنبيهات",
+            trailing: AnyView(Button("حسابي ←") { shell.go("/profile") }
+                .font(.system(size: 12, weight: .semibold)).foregroundColor(p.b500)),
+            refresh: { await load() }
+        ) {
             if !loaded {
                 EmptyCard(text: error.isEmpty ? "جارٍ الجلب…" : error)
             } else {
+                Text("ثلاث خطوات: فعّل الإشعارات على جهازك، ثمّ اختر ما يصلك، ثمّ اضبط مواعيد تذكير الأوراد.")
+                    .font(.system(size: 12)).foregroundColor(p.b500)
+                    .fixedSize(horizontal: false, vertical: true)
                 device
                 what
                 when
@@ -48,7 +57,7 @@ struct NotifyView: View {
     // MARK: الأقسام
 
     private var device: some View {
-        Panel(title: "١ — الإشعارات على هذا الجهاز") {
+        Panel(title: "١ — تفعيل الإشعارات على هذا الجهاز") {
             switch allowed {
             case .authorized, .provisional, .ephemeral:
                 Text(Push.ready && devices > 0

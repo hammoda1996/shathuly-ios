@@ -27,6 +27,7 @@ struct BookItem {
     let nextId: String
     let nextTitle: String
     let canManage: Bool
+    var hits: Int = 0
 
     static func parse(_ o: JSON) -> BookItem {
         let kind = o.str("kind").isEmpty ? "pdf" : o.str("kind")
@@ -39,7 +40,7 @@ struct BookItem {
             quranSura: o.isNull("quran_sura") ? 0 : o.int("quran_sura"),
             prevId: o.obj("quran_prev")?.str("id") ?? "", prevTitle: o.obj("quran_prev")?.str("title") ?? "",
             nextId: o.obj("quran_next")?.str("id") ?? "", nextTitle: o.obj("quran_next")?.str("title") ?? "",
-            canManage: o.bool("can_manage")
+            canManage: o.bool("can_manage"), hits: o.int("hits")
         )
     }
 }
@@ -383,10 +384,29 @@ struct BookView: View {
                 }
                 .background(p.bg.ignoresSafeArea())
             } else {
-                SubPage(title: item?.title ?? "المكتبة", trailing: item.map { AnyView(tools($0)) }, refresh: { await load() }) {
+                SubPage(title: "", trailing: item.map { AnyView(tools($0)) }, refresh: { await load() }) {
                     if let item {
-                        about(item)
-                        content(item)
+                        bandCard(item)
+                        if item.kind == "audio" && !item.textBody.isEmpty { reader(item.textTitle, item.textBody) }
+                        if item.kind == "text" {
+                            reader("", item.body)
+                            if item.quranSura > 0 { suraNav(item) }
+                        }
+                        if !item.description.isEmpty {
+                            Panel(title: "نبذة") {
+                                Text(item.description).font(.system(size: 13.5)).foregroundColor(p.b700)
+                                    .lineSpacing(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        if item.canManage {
+                            PillButton(label: "تعديل المادّة") { shell.goWeb("/library") }
+                        }
+                        Button { shell.go("/library") } label: {
+                            Text("كل مواد المكتبة").font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b600)
+                                .underline().frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
                     } else {
                         EmptyCard(text: error.isEmpty ? "جارٍ الجلب…" : error)
                     }
@@ -415,103 +435,122 @@ struct BookView: View {
         }
     }
 
-    private func about(_ item: BookItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(item.title).font(.system(size: 18, weight: .bold)).foregroundColor(p.b800)
-                .fixedSize(horizontal: false, vertical: true)
-            let sub = [item.author, item.category].filter { !$0.isEmpty }.joined(separator: " · ")
-            if !sub.isEmpty { Text(sub).font(.system(size: 13)).foregroundColor(p.b500) }
-            if !item.description.isEmpty {
-                Text(item.description).font(.system(size: 13.5)).foregroundColor(p.b700)
-                    .fixedSize(horizontal: false, vertical: true)
+    /// بطاقةُ المادّة كالموقع: شريطٌ أخضرُ فيه أيقونتُها واسمُها، وتحته المشغّلُ أو زرُّ القراءة.
+    private func bandCard(_ item: BookItem) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 14) {
+                Group {
+                    if let u = absURL(item.cover) {
+                        AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.15) }
+                    } else {
+                        Image(systemName: item.kind == "audio" ? "headphones" : item.kind == "link" ? "link" : "book")
+                            .font(.system(size: 26, weight: .semibold)).foregroundColor(.white)
+                    }
+                }
+                .frame(width: 64, height: 64)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.15)))
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !item.author.isEmpty {
+                        Text(item.author).font(.system(size: 12.5)).foregroundColor(.white.opacity(0.85))
+                    }
+                    if !item.category.isEmpty {
+                        Text(item.category).font(.system(size: 11)).foregroundColor(.white.opacity(0.7))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if item.canManage {
-                PillButton(label: "تعديل المادّة") { shell.goWeb("/library/\(item.id)") }
+            .padding(18)
+            .background(p.primary)
+            VStack(alignment: .leading, spacing: 12) {
+                switch item.kind {
+                case "audio":
+                    player(item)
+                case "link":
+                    if let u = URL(string: item.linkUrl), !item.linkUrl.isEmpty {
+                        WideButton(label: "فتح الرابط") { openURL(u) }
+                    } else {
+                        Text("لا رابطَ لهذه المادّة").font(.system(size: 13)).foregroundColor(p.b500)
+                    }
+                case "text":
+                    EmptyView()
+                default:
+                    if downloading {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("جارٍ تنزيل الكتاب…").font(.system(size: 13)).foregroundColor(p.b500)
+                        }
+                    } else {
+                        WideButton(label: "قراءة") { Task { await openPDF(item) } }
+                        FormNote(text: error)
+                    }
+                }
+                Text("تم الفتح \(item.hits)").font(.system(size: 11)).foregroundColor(p.b400)
             }
+            .padding(16)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-
-    @ViewBuilder
-    private func content(_ item: BookItem) -> some View {
-        switch item.kind {
-        case "audio":
-            player(item)
-            if !item.textBody.isEmpty { reader(item.textTitle, item.textBody) }
-        case "text":
-            reader("", item.body)
-            if item.quranSura > 0 { suraNav(item) }
-        case "link":
-            if let u = URL(string: item.linkUrl), !item.linkUrl.isEmpty {
-                WideButton(label: "فتح الرابط") { openURL(u) }
-            } else {
-                EmptyCard(text: "لا رابطَ لهذه المادّة")
-            }
-        default:
-            pdfGate(item)
-        }
-    }
-
-    private func pdfGate(_ item: BookItem) -> some View {
-        VStack(spacing: 10) {
-            if downloading {
-                ProgressView()
-                Text("جارٍ تنزيل الكتاب…").font(.system(size: 13)).foregroundColor(p.b500)
-            } else {
-                WideButton(label: "قراءة") { Task { await openPDF(item) } }
-                FormNote(text: error)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity)
         .card()
     }
 
     private func player(_ item: BookItem) -> some View {
         let mine = audio.itemId == item.id
         return VStack(spacing: 12) {
-            if mine {
-                Slider(value: Binding(get: { audio.current }, set: { audio.seek($0) }),
-                       in: 0...max(audio.duration, 1))
-                    .tint(p.primary)
-                    .environment(\.layoutDirection, .leftToRight)
-                HStack {
-                    Text(Audio.clock(audio.current))
-                    Spacer()
-                    Text(Audio.clock(audio.duration))
-                }
-                .font(.system(size: 11.5)).foregroundColor(p.b500)
+            Slider(value: Binding(get: { mine ? audio.current : Double(item.seconds) }, set: { if mine { audio.seek($0) } }),
+                   in: 0...max(mine ? audio.duration : 1, 1))
+                .tint(p.primary)
                 .environment(\.layoutDirection, .leftToRight)
-                HStack(spacing: 22) {
-                    Button { audio.skip(-10) } label: { Image(systemName: "gobackward.10").font(.system(size: 24)) }
-                    Button { audio.toggle() } label: {
-                        Image(systemName: audio.playing ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.system(size: 54))
-                    }
-                    Button { audio.skip(30) } label: { Image(systemName: "goforward.30").font(.system(size: 24)) }
-                }
-                .foregroundColor(p.primary)
-                .environment(\.layoutDirection, .leftToRight)
-                Menu {
-                    ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
-                        Button(String(format: "%g×", r)) { audio.setRate(Float(r)) }
-                    }
+                .disabled(!mine)
+            HStack {
+                Text(Audio.clock(mine ? audio.current : Double(item.seconds)))
+                Spacer()
+                Text(Audio.clock(mine ? audio.duration : 0))
+            }
+            .font(.system(size: 11)).foregroundColor(p.b500)
+            .environment(\.layoutDirection, .leftToRight)
+            HStack(spacing: 14) {
+                skipButton("-٣٠") { if mine { audio.skip(-30) } }
+                skipButton("-١٠") { if mine { audio.skip(-10) } }
+                Button {
+                    if mine { audio.toggle() } else { start(item) }
                 } label: {
-                    FilterChip(label: "السرعة " + String(format: "%g×", Double(audio.rate)), on: false)
+                    Image(systemName: mine && audio.playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 24)).foregroundColor(.white)
+                        .frame(width: 62, height: 62)
+                        .background(Circle().fill(p.primary))
                 }
-                FormNote(text: audio.failed)
-            } else {
-                WideButton(label: "استماع") { start(item) }
-                if item.seconds > 30 {
-                    Text("تتابع من \(Audio.clock(Double(item.seconds)))").font(.system(size: 12)).foregroundColor(p.b500)
+                .buttonStyle(Pressable())
+                skipButton("+١٠") { if mine { audio.skip(10) } }
+                skipButton("+٣٠") { if mine { audio.skip(30) } }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            HStack(spacing: 6) {
+                Text("السرعة").font(.system(size: 11.5)).foregroundColor(p.b500)
+                Spacer(minLength: 0)
+                ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
+                    let on = abs(Double(audio.rate) - r) < 0.01
+                    Button { audio.setRate(Float(r)) } label: {
+                        Text("×" + String(format: "%g", r))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(on ? .white : p.b700)
+                            .padding(.horizontal, 8).padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(on ? p.primary : p.b50))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
+            FormNote(text: audio.failed)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        .card()
+    }
+
+    private func skipButton(_ label: String, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(label).font(.system(size: 12, weight: .bold)).foregroundColor(p.b700)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(p.b50))
+        }
+        .buttonStyle(Pressable())
     }
 
     private func reader(_ title: String, _ text: String) -> some View {

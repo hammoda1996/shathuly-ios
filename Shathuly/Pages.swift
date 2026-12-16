@@ -238,3 +238,101 @@ enum Pic {
         return out.jpegData(compressionQuality: 0.85)
     }
 }
+
+// MARK: - قطعٌ على صورة عناصر الموقع
+
+/// صفٌّ يلتفّ إلى سطرٍ جديد إذا ضاق — كـ`flex-wrap` في الموقع.
+struct Flow: Layout {
+    var spacing: CGFloat = 6
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > width {
+                y += line + lineSpacing
+                x = 0
+                line = 0
+            }
+            x += s.width + spacing
+            line = max(line, s.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: proposal.width ?? widest, height: y + line)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        /* من اليمين إلى اليسار في العربيّة — كالموقع */
+        let rtl = subviews.layoutDirection == .rightToLeft
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > bounds.width {
+                y += line + lineSpacing
+                x = 0
+                line = 0
+            }
+            let px = rtl ? bounds.maxX - x - s.width : bounds.minX + x
+            v.place(at: CGPoint(x: px, y: bounds.minY + y), proposal: ProposedViewSize(s))
+            x += s.width + spacing
+            line = max(line, s.height)
+        }
+    }
+}
+
+/// صندوقُ اختيارٍ كـ`<select>` في الموقع — يُوضع لافتةً لقائمة.
+struct SelectBox: View {
+    @Environment(\.palette) private var p
+    let text: String
+    var wide = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(text).font(.system(size: 12.5)).foregroundColor(p.b800).lineLimit(1)
+            if wide { Spacer(minLength: 0) }
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundColor(p.b500)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(maxWidth: wide ? .infinity : nil)
+        .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
+    }
+}
+
+/// حقلُ إدخالٍ كـ`.input` في الموقع.
+struct InputBox: View {
+    @Environment(\.palette) private var p
+    let hint: String
+    @Binding var text: String
+
+    var body: some View {
+        TextField(hint, text: $text)
+            .font(.system(size: 14))
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
+    }
+}
+
+/// زرٌّ نصّيٌّ صغير — كأزرار التصفية في الموقع، ويتلوّن إذا فُعّل.
+struct TextToggle: View {
+    @Environment(\.palette) private var p
+    let label: String
+    var on = false
+    var onBg: Color? = nil
+    var onFg: Color? = nil
+    let tap: () -> Void
+
+    var body: some View {
+        Button(action: tap) {
+            Text(label)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(on ? (onFg ?? p.b700) : p.b500)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 12).fill(on ? (onBg ?? p.b50) : Color.clear))
+        }
+        .buttonStyle(.plain)
+    }
+}

@@ -15,6 +15,9 @@ struct AwradView: View {
 
     @State private var date = ""
     @State private var range = 14
+    /// المواظبةُ كما يحسبها الموقع (`/api/logs`): الحاليّةُ وأطولُها.
+    @State private var streakNow = 0
+    @State private var streakBest = 0
     @State private var editing: EditTarget?
     @State private var reading: Wird?
 
@@ -38,7 +41,8 @@ struct AwradView: View {
             .frame(maxWidth: .infinity)
         }
         .background(p.bg.ignoresSafeArea())
-        .refreshable { await repo.refreshAll() }
+        .refreshable { await repo.refreshAll(); await loadStreak() }
+        .task { await loadStreak() }
         .overlay(alignment: .bottomTrailing) {
             if repo.snap != nil {
                 TasbihButton().padding(16)
@@ -157,6 +161,16 @@ struct AwradView: View {
         }
     }
 
+    /// المواظبةُ من الخادم بحساب الموقع نفسِه — ولا يضرّ إن تعذّرت.
+    private func loadStreak() async {
+        if Demo.on { streakNow = 12; streakBest = 19; return }
+        guard let tz = repo.snap?.tz,
+              let o = try? await Net.get("/api/logs?date=\(Clock.today(tz))&days=14"),
+              let st = o.obj("streak") else { return }
+        streakNow = st.int("current")
+        streakBest = st.int("best")
+    }
+
     private func move(_ n: Int) {
         let next = Clock.shift(date.isEmpty ? today : date, n)
         if next > today { return }
@@ -196,13 +210,13 @@ struct AwradView: View {
             .background(p.primary)
 
             HStack(spacing: 4) {
-                ForEach([14, 30, 90], id: \.self) { r in
+                ForEach([14, 30, 90, 365], id: \.self) { r in
                     let on = range == r
                     Button {
                         range = r
                         Task { await repo.refresh(days: r) }
                     } label: {
-                        Text(r == 14 ? "أسبوعان" : r == 30 ? "شهر" : "ثلاثة أشهر")
+                        Text(r == 14 ? "أسبوعان" : r == 30 ? "شهر" : r == 90 ? "ثلاثة أشهر" : "سنة")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(on ? p.b700 : p.b400)
                             .padding(.horizontal, 10)
@@ -223,6 +237,15 @@ struct AwradView: View {
             }
             .padding(.horizontal, 14)
             .padding(.top, 12)
+
+            /* المواظبة — كالموقع: «مواظبٌ منذ N يوماً · أطول مواظبة: M يوماً» */
+            if streakNow > 1 || streakBest > streakNow {
+                Text([streakNow > 1 ? "مواظبٌ منذ \(streakNow) يوماً" : "",
+                      streakBest > streakNow ? "أطول مواظبة: \(streakBest) يوماً" : ""]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.system(size: 11)).foregroundColor(p.b500)
+                    .padding(.horizontal, 14).padding(.top, 6)
+            }
 
             Bars(days: barDays(s), labels: range <= 30)
                 .padding(.horizontal, 14)

@@ -75,11 +75,11 @@ struct HomeView: View {
             LineCard(
                 title: h.liveOn ? "الدرس المباشر — على الهواء" : "الدرس المباشر",
                 line: h.liveOn
-                    ? "يستمع الآن \(h.listeners) \(h.listeners == 1 ? "أخ" : "إخوة")"
-                    : "لا بثَّ الآن — تُعلَم بالدرس إذا بدأ",
+                    ? (h.listeners > 0 ? "اضغط للاستماع — يسمعه \(h.listeners)" : "اضغط للاستماع")
+                    : "لا يوجد بثّ الآن — يظهر هنا حين يبدأ",
                 color: h.liveOn ? Color(hex: 0xDC2626) : p.b800,
                 edge: h.liveOn ? Color(hex: 0xFCA5A5) : nil,
-                icon: ("dot.radiowaves.left.and.right", h.liveOn ? Color(hex: 0xDC2626) : p.b600, h.liveOn ? Color(hex: 0xFEE2E2) : p.b50)
+                icon: ("mic", h.liveOn ? Color(hex: 0xDC2626) : p.b600, h.liveOn ? Color(hex: 0xFEE2E2) : p.b50)
             ) { shell.go("/live") }
         }
         LineCard(
@@ -213,7 +213,7 @@ struct HomeView: View {
         let small: String
         let color: Color
         let edge: Color?
-        var size: CGFloat = 26
+        var size: CGFloat = 24
         var pulse = false
         let tap: () -> Void
     }
@@ -263,10 +263,10 @@ struct HomeView: View {
                 color: s.roomsPending > 0 ? p.gold600 : p.b700,
                 edge: s.roomsPending > 0 ? p.gold500 : nil,
                 pulse: s.roomsPending > 0
-            ) { shell.go("/chat") })
+            ) { shell.go("/chat?tab=rooms") })
         }
         let commitment = Stat(id: "commitment", big: "\(s.commitment)%", small: "متوسط الالتزام", color: p.b700, edge: nil) {
-            shell.open(Site.tabs[1])
+            shell.go("/commitment")
         }
         if s.isAdmin && !s.canRooms { out.append(commitment) }
         if officer {
@@ -275,7 +275,7 @@ struct HomeView: View {
             if s.khalwa {
                 out.append(commitment)
             } else if !s.khalwaOpen {
-                out.append(Stat(id: "khalwa-closed", big: "طلبات الخلوة متوقفة الآن", small: "يُفتح البابُ حين يحين موعدها", color: p.b600, edge: nil, size: 14) {})
+                out.append(Stat(id: "khalwa-closed", big: "طلبات الخلوة متوقفة الآن", small: "يُفتح البابُ بإذن الله حين يحين موعدها", color: p.b600, edge: nil, size: 14) {})
             } else {
                 out.append(Stat(id: "khalwa-ask", big: "طلب الخلوة", small: "التجهيز والأسئلة", color: p.gold600, edge: p.gold500, size: 16) {
                     shell.go("/khalwa")
@@ -303,7 +303,22 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(16)
-            .card(edge: c.edge)
+            /* كبطاقة الموقع: حافّةٌ عريضةٌ في جانبها (ذهبيّةٌ لما ينتظر البتّ)، وتدرّجٌ خفيف */
+            .background(
+                LinearGradient(
+                    colors: c.edge != nil ? [p.gold500.opacity(0.07), p.surface] : [p.surface, p.surface],
+                    startPoint: .leading, endPoint: .trailing
+                )
+            )
+            .overlay(alignment: .leading) {
+                Rectangle().fill(c.edge ?? p.b200).frame(width: 4)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(c.edge != nil ? p.gold500.opacity(0.45) : p.b100.opacity(0.7), lineWidth: 1)
+            )
+            .shadow(color: p.shadow, radius: 6, x: 0, y: 2)
         }
         .buttonStyle(Pressable())
         .frame(maxWidth: .infinity)

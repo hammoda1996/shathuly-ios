@@ -100,10 +100,9 @@ struct MemberView: View {
     private var viewerIsAdmin: Bool { shell.isAdmin || repo.snap?.isAdmin == true }
 
     var body: some View {
-        SubPage(title: m?.name.isEmpty == false ? m!.name : "عضو", refresh: { await load() }) {
+        SubPage(title: "", refresh: { await load() }) {
             if let m {
                 head(m)
-                actions(m)
                 FormNote(text: note, ok: note.hasPrefix("أُلغي") || note.hasPrefix("حُظر"))
                 details(m)
                 if viewerIsAdmin { adminPart(m) }
@@ -124,65 +123,62 @@ struct MemberView: View {
         }
     }
 
-    // MARK: الأجزاء
+    // MARK: الأجزاء — على صورة صفحة العضو في الموقع
 
     private func head(_ m: MemberProfile) -> some View {
-        VStack(spacing: 10) {
-            ZStack(alignment: .bottomLeading) {
-                Button {
-                    if let u = absURL(m.avatar) { shown = Shown(url: u) }
-                } label: { Avatar(url: m.avatar, size: 96) }
-                .buttonStyle(Pressable())
-                if m.online {
-                    Circle().fill(Color(hex: 0x10B981))
-                        .frame(width: 18, height: 18)
-                        .overlay(Circle().stroke(p.surface, lineWidth: 3))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                ZStack(alignment: .bottomLeading) {
+                    Button {
+                        if let u = absURL(m.avatar) { shown = Shown(url: u) }
+                    } label: { Avatar(url: m.avatar, size: 64) }
+                    .buttonStyle(Pressable())
+                    if m.online {
+                        Circle().fill(Color(hex: 0x10B981))
+                            .frame(width: 14, height: 14)
+                            .overlay(Circle().stroke(p.surface, lineWidth: 2))
+                    }
                 }
-            }
-            Text(m.name.isEmpty ? "عضو" : m.name)
-                .font(.system(size: 20, weight: .bold)).foregroundColor(p.b800)
-                .multilineTextAlignment(.center)
-            let badge = !m.title.isEmpty ? m.title : m.isAdmin ? "مشرف" : m.roomsOfficer ? "مسؤول المذاكرات" : ""
-            if !badge.isEmpty { GoldChip(text: badge) }
-            let sub = [m.occupation, m.place].filter { !$0.isEmpty }.joined(separator: " · ")
-            if !sub.isEmpty {
-                Text(sub).font(.system(size: 13)).foregroundColor(p.b500).multilineTextAlignment(.center)
-            }
-            if m.online {
-                Text("متّصل الآن").font(.system(size: 12, weight: .semibold)).foregroundColor(Color(hex: 0x10B981))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(m.name.isEmpty ? "عضو" : m.name)
+                            .font(.system(size: 19, weight: .bold)).foregroundColor(p.b800)
+                        let badge = !m.title.isEmpty ? m.title : m.isAdmin ? "مشرف" : m.roomsOfficer ? "مسؤول المذاكرات" : ""
+                        if !badge.isEmpty { GoldChip(text: badge) }
+                    }
+                    if !m.place.isEmpty {
+                        Text(m.place).font(.system(size: 12)).foregroundColor(p.b500)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !m.bio.isEmpty {
-                Text(m.bio).font(.system(size: 14)).foregroundColor(p.b700)
-                    .multilineTextAlignment(.center)
+                Text(m.bio).font(.system(size: 13.5)).foregroundColor(p.b700)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(p.b50))
             }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(18)
-        .card()
-    }
-
-    @ViewBuilder
-    private func actions(_ m: MemberProfile) -> some View {
-        if !isMe {
-            VStack(spacing: 8) {
+            if !isMe {
                 if !blocked {
                     WideButton(label: "مراسلة العضو", busy: busy == "dm") { Task { await openChat(m) } }
                 }
                 if !m.waURL.isEmpty, let u = URL(string: m.waURL) {
-                    WideButton(label: "محادثة واتساب", secondary: true) { openURL(u) }
+                    Button { openURL(u) } label: {
+                        Label("محادثة واتساب", systemImage: "phone.circle")
+                            .font(.system(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x059669))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
                 }
                 if canCommitment {
-                    WideButton(label: "التزامه بالأوراد", secondary: true) {
-                        shell.goWeb("/commitment?user=\(m.id)")
+                    WideButton(label: "التزامه بالأوراد ›", secondary: true) {
+                        shell.go("/commitment?user=\(m.id)")
                     }
                 }
             }
-        }
-        if !m.links.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+            if !m.links.isEmpty {
+                Flow(spacing: 6, lineSpacing: 6) {
                     ForEach(m.links) { l in
                         Button { if let u = URL(string: l.url) { openURL(u) } } label: {
                             FilterChip(label: l.label, on: false, icon: "arrow.up.left")
@@ -191,61 +187,95 @@ struct MemberView: View {
                 }
             }
         }
+        .padding(18)
+        .card()
+    }
+
+    /// سطرُ «اسمٌ … قيمة» في جدول البيانات — والخالي «—» كالموقع.
+    private func tableRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(label).font(.system(size: 12.5, weight: .bold)).foregroundColor(p.b700)
+            Spacer(minLength: 8)
+            Text(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : value)
+                .font(.system(size: 13.5)).foregroundColor(p.b800)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .padding(.vertical, 10)
+    }
+
+    private func table(_ rows: [(String, String)]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+                if i > 0 { Rectangle().fill(p.b50).frame(height: 1) }
+                tableRow(r.0, r.1)
+            }
+        }
     }
 
     private func details(_ m: MemberProfile) -> some View {
-        VStack(spacing: 12) {
-            Panel(title: "البيانات") {
-                InfoRow(label: "العمر", value: m.age > 0 ? "\(m.age) سنة" : "")
-                InfoRow(label: "الجنسية", value: m.nationality)
-                InfoRow(label: "الحالة الاجتماعية", value: m.marital)
-                InfoRow(label: "العمل", value: m.occupation)
-                InfoRow(label: "تفاصيل العمل", value: m.occupationDetails)
-                InfoRow(label: "الدولة", value: m.country)
-                InfoRow(label: "المدينة", value: m.city)
-                InfoRow(label: "دخول الخلوة", value: m.khalwa ? "نعم" : "لا")
-                InfoRow(label: "تاريخ الانضمام", value: m.createdAt.map { Clock.pretty(String(Clock.stamp($0).prefix(10))) } ?? "")
-            }
-            let study = [m.studyLevel, m.studyMajor, m.specialty, m.hifz, m.ijazat, m.books].contains { !$0.isEmpty }
-            if study || m.joinedYear > 0 || !m.ijazaFiles.isEmpty {
-                Panel(title: "العلم والسلوك") {
-                    InfoRow(label: "الدرجة العلمية", value: m.studyLevel)
-                    InfoRow(label: "التخصص الدراسي", value: m.studyMajor)
-                    InfoRow(label: "التخصص في العلوم الشرعية", value: m.specialty)
-                    InfoRow(label: "الحفظ", value: m.hifz)
-                    InfoRow(label: "سنة بداية السلوك", value: m.joinedYear > 0 ? "\(m.joinedYear)" : "")
-                    InfoRow(label: "الإجازات", value: m.ijazat)
-                    InfoRow(label: "الكتب التي درسها على \(sheikh)", value: m.books)
-                    if !m.ijazaFiles.isEmpty {
-                        Text("وثائق الإجازات").font(.system(size: 11.5)).foregroundColor(p.b500)
-                        ForEach(Array(m.ijazaFiles.enumerated()), id: \.offset) { i, f in
-                            let pdf = f.lowercased().hasSuffix(".pdf")
-                            Button {
-                                guard let u = absURL(f) else { return }
-                                if pdf { openURL(u) } else { shown = Shown(url: u) }
-                            } label: {
-                                Text((pdf ? "📄 ملف PDF" : "🖼️ صورة إجازة") + " \(i + 1)")
-                                    .font(.system(size: 13, weight: .semibold)).foregroundColor(p.b600)
-                            }
+        var rows: [(String, String)] = [
+            ("العمر", m.age > 0 ? "\(m.age)" : ""),
+            ("الجنسية", m.nationality),
+            ("الحالة الاجتماعية", m.marital),
+            ("العمل", m.occupation),
+        ]
+        if !m.occupationDetails.isEmpty { rows.append(("تفاصيل العمل", m.occupationDetails)) }
+        rows += [
+            ("الدولة", m.country),
+            ("المدينة", m.city),
+            ("دخول الخلوة", m.khalwa ? "نعم" : "لا"),
+            ("الدرجة العلمية", m.studyLevel),
+            ("التخصص الدراسي", m.studyMajor),
+            ("التخصص في العلوم الشرعية", m.specialty),
+            ("الحفظ", m.hifz.isEmpty ? "لم يتم التحديد" : m.hifz),
+            ("سنة بداية السلوك", m.joinedYear > 0 ? "\(m.joinedYear)" : ""),
+            ("الإجازات", m.ijazat),
+        ]
+        if !m.books.isEmpty { rows.append(("الكتب التي درسها على \(sheikh)", m.books)) }
+        return VStack(alignment: .leading, spacing: 0) {
+            table(rows)
+            if !m.ijazaFiles.isEmpty {
+                Rectangle().fill(p.b50).frame(height: 1)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("وثائق الإجازات").font(.system(size: 12.5, weight: .bold)).foregroundColor(p.b700)
+                    ForEach(Array(m.ijazaFiles.enumerated()), id: \.offset) { i, f in
+                        let pdf = f.lowercased().hasSuffix(".pdf")
+                        Button {
+                            guard let u = absURL(f) else { return }
+                            if pdf { openURL(u) } else { shown = Shown(url: u) }
+                        } label: {
+                            Text((pdf ? "📄 ملف PDF" : "🖼️ صورة إجازة") + " \(i + 1)")
+                                .font(.system(size: 13, weight: .semibold)).foregroundColor(p.b600)
                         }
                     }
                 }
+                .padding(.vertical, 10)
             }
         }
+        .padding(.horizontal, 18).padding(.vertical, 8)
+        .card()
     }
 
     private func adminPart(_ m: MemberProfile) -> some View {
-        Panel(title: "بيانات خاصة بالإشراف") {
-            InfoRow(label: "البريد الإلكتروني", value: m.email)
-            InfoRow(label: "الهاتف", value: m.phone)
-            InfoRow(label: "رقم الواتساب", value: m.waPhone)
-            InfoRow(label: "تاريخ الميلاد", value: m.birthDate)
-            InfoRow(label: "المنطقة الزمنية", value: m.timezone)
-            InfoRow(label: "تذكير الموقع", value: m.pushAwrad ? "مفعّل — \(m.pushTime)" : "مطفأ")
-            InfoRow(label: "تذكير الواتساب", value: m.waEnabled ? "مفعّل — \(m.waTime)" : "مطفأ")
-            InfoRow(label: "آخر ظهور", value: m.lastSeen.map { Clock.ago($0) } ?? "")
-            InfoRow(label: "قَبِل طلبَ انضمامه", value: m.approvedBy)
+        VStack(alignment: .leading, spacing: 4) {
+            Text("بيانات خاصة بالإشراف").font(.system(size: 14.5, weight: .bold)).foregroundColor(p.b700)
+                .padding(.top, 10)
+            table([
+                ("البريد الإلكتروني", m.email),
+                ("الهاتف", m.phone),
+                ("رقم الواتساب", m.waPhone),
+                ("تاريخ الميلاد", m.birthDate.isEmpty ? "" : Clock.pretty(m.birthDate)),
+                ("المنطقة الزمنية", m.timezone),
+                ("تذكير الموقع", m.pushAwrad ? "مفعّل — \(m.pushTime)" : "مطفأ"),
+                ("تذكير الواتساب", m.waEnabled ? "مفعّل — \(m.waTime)" : "مطفأ"),
+                ("تاريخ الانضمام", m.createdAt.map { Clock.pretty(String(Clock.stamp($0).prefix(10))) } ?? ""),
+                ("قَبِل طلبَ انضمامه", m.approvedBy),
+            ])
         }
+        .padding(.horizontal, 18).padding(.vertical, 8)
+        .card()
     }
 
     private func blockPart(_ m: MemberProfile) -> some View {

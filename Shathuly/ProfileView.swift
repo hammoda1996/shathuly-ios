@@ -80,12 +80,27 @@ struct ProfileView: View {
     @State private var askDelete2 = false
 
     var body: some View {
-        SubPage(title: "حسابي", refresh: { await load() }) {
+        SubPage(
+            title: "حسابي",
+            trailing: user.str("role") == "admin"
+                ? AnyView(Text("مشرف").font(.system(size: 11, weight: .semibold)).foregroundColor(p.b600)
+                    .padding(.horizontal, 10).padding(.vertical, 4).background(Capsule().fill(p.sand100)))
+                : nil,
+            refresh: { await load() }
+        ) {
             if !loaded {
                 EmptyCard(text: error.isEmpty ? "جارٍ الجلب…" : error)
             } else {
                 Group {
                     head
+                    emailCard
+                    googleCard
+                    blockedCard
+                    passwordCard
+                    notifyLink
+                    fontCard
+                }
+                Group {
                     missingCard
                     basics
                     place
@@ -94,13 +109,16 @@ struct ProfileView: View {
                 }
                 Group {
                     FormNote(text: note, ok: noteOk)
-                    WideButton(label: busy == "save" ? "يُحفظ…" : "حفظ البيانات", busy: busy == "save") {
+                    WideButton(label: busy == "save" ? "جارٍ الحفظ..." : "حفظ البيانات", busy: busy == "save") {
                         Task { await save() }
                     }
-                    ijazas
-                    links
-                    account
+                    WideButton(label: "الخروج من الحساب", secondary: true) { askSignOut = true }
                     danger
+                    Button { shell.go("/privacy") } label: {
+                        Text("سياسة الخصوصية").font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b600).underline()
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -134,28 +152,32 @@ struct ProfileView: View {
         }
     }
 
-    // MARK: - الرأسُ والنقص
+    // MARK: - الصورة — كبطاقة الموقع: الاسمُ والبريدُ وزرُّ التغيير، والصورةُ بجانبها
 
     private var head: some View {
-        VStack(spacing: 10) {
-            Avatar(url: user.str("avatar_url"), size: 92)
-            Text(user.str("full_name").isEmpty ? "عضو" : user.str("full_name"))
-                .font(.system(size: 19, weight: .bold)).foregroundColor(p.b800)
-            if user.str("role") == "admin" { GoldChip(text: "مشرف") }
-            PhotosPicker(selection: $avatarPick, matching: .images) {
-                Text(busy == "avatar" ? "جارٍ الرفع…" : user.str("avatar_url").isEmpty ? "أضف صورتك" : "تغيير الصورة")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(p.b700)
-                    .padding(.horizontal, 16).padding(.vertical, 8)
-                    .background(Capsule().fill(p.b50))
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(user.str("full_name").isEmpty ? "عضو" : user.str("full_name"))
+                    .font(.system(size: 17, weight: .bold)).foregroundColor(p.b800)
+                Text(user.str("email")).font(.system(size: 12)).foregroundColor(p.b500)
+                    .environment(\.layoutDirection, .leftToRight)
+                PhotosPicker(selection: $avatarPick, matching: .images) {
+                    Text(busy == "avatar" ? "جارٍ الرفع…" : user.str("avatar_url").isEmpty ? "أضف صورتك" : "تغيير الصورة")
+                        .font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                }
+                .disabled(busy == "avatar")
+                Text("تُفحص الصورة قبل قبولها: لتكن صورةً حقيقيّةً لوجهك ظاهراً واضحاً. ولا تُقبل رسمٌ ولا شعارٌ ولا منظرٌ ولا لقطةُ شاشة، ولا صورةٌ يخفى فيها الوجه أو يكون فيها أكثرُ من شخص.")
+                    .font(.system(size: 12.5, weight: .bold)).foregroundColor(p.errFg)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(p.errBg))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.errFg.opacity(0.3), lineWidth: 1))
             }
-            .disabled(busy == "avatar")
-            Text("تُفحص الصورة قبل قبولها: لتكن صورةً حقيقيّةً لوجهك ظاهراً واضحاً. ولا تُقبل رسمٌ ولا شعارٌ ولا منظرٌ ولا لقطةُ شاشة، ولا صورةٌ يخفى فيها الوجه أو يكون فيها أكثرُ من شخص.")
-                .font(.system(size: 11)).foregroundColor(p.b500)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Avatar(url: user.str("avatar_url"), size: 72)
         }
-        .frame(maxWidth: .infinity)
         .padding(18)
         .card()
     }
@@ -184,202 +206,288 @@ struct ProfileView: View {
         }
     }
 
-    // MARK: - البيانات
+    // MARK: - البريدُ وجوجلُ وكلمةُ المرور — بطاقةٌ لكلٍّ كالموقع
 
-    private var basics: some View {
-        Panel(title: "البيانات الأساسية") {
-            field("الاسم الكامل", "full_name", hint: "مثال: محمد أحمد")
-            field("رقم الهاتف", "phone", hint: "+90 5xx xxx xx xx", keyboard: .phonePad, ltr: true)
-            birthRow
-            nationalityRow
-            choice("الحالة الاجتماعية", "marital_status", lists.marital, empty: "لم يتم التحديد")
-            area("نبذة عنك", "bio", hint: "تعريف مختصر يظهر لإخوانك في الملتقى")
-        }
-    }
-
-    private var place: some View {
-        Panel(title: "الموقع الجغرافي",
-              note: "على مدينتك تُحسب أوقاتُ الصلاة — واحرص على صحّتها.") {
-            choice("الدولة", "country", lists.countries, empty: "اختر الدولة") { user["city"] = "" }
-            let cities = lists.cities[user.str("country")] ?? []
-            if cities.isEmpty {
-                field("المدينة", "city", hint: user.str("country").isEmpty ? "اختر الدولة أوّلاً" : "اسم المدينة")
-            } else {
-                choice("المدينة", "city", cities, empty: "اختر المدينة")
-            }
-        }
-    }
-
-    private var study: some View {
-        Panel(title: "الدراسة والتخصصات والعمل") {
-            choice("الدرجة العلمية", "study_level", lists.degrees, empty: "غير محدّدة")
-            suggest("التخصص الدراسي", "study_major", lists.majors)
-            suggest("التخصص في العلوم الشرعية (إن وجد)", "specialty", lists.specialties)
-            suggest("العمل", "occupation", lists.occupations)
-            field("تفاصيل العمل", "occupation_details", hint: "المسمّى الوظيفي، ومكان العمل… (اختياري)")
-            hifzRow
-            Toggle(isOn: Binding(get: { user.bool("khalwa") }, set: { user["khalwa"] = $0 })) {
-                Text("دخول الخلوة").font(.system(size: 14)).foregroundColor(p.b800)
-            }
-            .tint(p.primary)
-            yearRow
-            field("الإجازات", "ijazat", hint: "إجازة برواية حفص، إجازة في الحديث ...")
-            area("الكتب التي تمّت دراستها على \(lists.sheikh)", "books_studied", hint: "اذكر الكتب التي درستها...")
-        }
-    }
-
-    private var socials: some View {
-        Panel(title: "روابط التواصل (اختياريّة)") {
-            field("تلغرام", "telegram", hint: "اسم المستخدم أو الرابط", ltr: true)
-            field("فيسبوك", "facebook", hint: "الرابط", ltr: true)
-            field("إنستغرام", "instagram", hint: "اسم المستخدم أو الرابط", ltr: true)
-            field("إكس (تويتر)", "twitter", hint: "اسم المستخدم أو الرابط", ltr: true)
-            field("الموقع", "website", hint: "https://", ltr: true)
-        }
-    }
-
-    // MARK: - الإجازات
-
-    private var ijazas: some View {
-        let files = user.strings("ijaza_files")
-        return Panel(title: "صور الإجازات أو ملفات PDF") {
-            if files.isEmpty {
-                Text("لم تُضف ملفاً بعد. تُقبل الصور وملفات PDF.")
-                    .font(.system(size: 12.5)).foregroundColor(p.b500)
-            }
-            ForEach(Array(files.enumerated()), id: \.offset) { i, f in
-                HStack {
-                    Button { if let u = absURL(f) { openURL(u) } } label: {
-                        Text((f.lowercased().hasSuffix(".pdf") ? "📄 ملف PDF" : "🖼️ صورة") + " \(i + 1)")
-                            .font(.system(size: 13.5, weight: .semibold)).foregroundColor(p.b600)
-                    }
-                    Spacer()
-                    Button { Task { await removeIjaza(f) } } label: {
-                        Image(systemName: "trash").foregroundColor(p.errFg)
-                    }
-                    .disabled(busy == "ijaza")
-                }
-            }
-            HStack(spacing: 8) {
-                PhotosPicker(selection: $ijazaPick, matching: .images) {
-                    Text("إضافة صورة").font(.system(size: 13, weight: .semibold)).foregroundColor(p.b700)
-                        .frame(maxWidth: .infinity).padding(.vertical, 9)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
-                }
-                Button { pdfImport = true } label: {
-                    Text("إضافة PDF").font(.system(size: 13, weight: .semibold)).foregroundColor(p.b700)
-                        .frame(maxWidth: .infinity).padding(.vertical, 9)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
-                }
-            }
-            .disabled(busy == "ijaza")
-            if busy == "ijaza" { ProgressView().frame(maxWidth: .infinity) }
-            FormNote(text: ijazaNote)
-        }
-    }
-
-    // MARK: - روابط: التنبيهات وجوجل والمحظورون والخصوصيّة
-
-    private var links: some View {
-        VStack(spacing: 12) {
-            row("التنبيهات", "ما يصلك من إشعارات، ومواعيد تذكير الأوراد.") { shell.go("/notifications") }
-            if !googleClient.isEmpty {
-                Panel(title: "الدخول بحساب جوجل") {
-                    if google {
-                        Text("✓ حسابك مربوطٌ بجوجل — تدخل به بزرّ «المتابعة باستخدام Google».")
-                            .font(.system(size: 13)).foregroundColor(p.b700)
-                        WideButton(label: "فكّ الربط", busy: busy == "google", secondary: true) {
-                            Task { await unlinkGoogle() }
-                        }
-                    } else {
-                        Text("اربط حسابك بجوجل فتدخل به بلمسةٍ دون كلمة مرور.")
-                            .font(.system(size: 13)).foregroundColor(p.b700)
-                        WideButton(label: busy == "google" ? "ننتظر جوجل…" : "اربط حسابي بجوجل", busy: busy == "google", secondary: true) {
-                            linkGoogle()
-                        }
+    private func rowCard<Content: View>(_ title: String, _ sub: String, button: String?, tap: (() -> Void)?, @ViewBuilder extra: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(p.b800)
+                    if !sub.isEmpty {
+                        Text(sub).font(.system(size: 12)).foregroundColor(p.b500)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-            }
-            if !blocked.isEmpty {
-                Panel(title: "الأعضاء المحظورون", note: "لا ترى رسائلهم في الغرف، ولا يراسلونك ولا تراسلهم.") {
-                    ForEach(blocked) { b in
-                        HStack(spacing: 10) {
-                            Avatar(url: b.avatar, size: 32)
-                            Text(b.name).font(.system(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
-                            Spacer()
-                            PillButton(label: "إلغاء الحظر") { Task { await unblock(b.id) } }
-                        }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let button, let tap {
+                    Button(action: tap) {
+                        Text(button).font(.system(size: 12, weight: .semibold)).foregroundColor(p.b700)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                     }
+                    .buttonStyle(Pressable())
                 }
             }
-            row("قوانين الملتقى", "ما يُلتزم به في الغرف والمحادثات.") { shell.go("/rules") }
-            row("سياسة الخصوصية", "ما يُجمع من بياناتك، وكيف يُحفظ، وكيف يُحذف.") { shell.go("/privacy") }
+            extra()
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
     }
 
-    private func row(_ title: String, _ sub: String, _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14.5, weight: .bold)).foregroundColor(p.b800)
-                    Text(sub).font(.system(size: 12)).foregroundColor(p.b500)
-                }
-                Spacer()
-                Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).foregroundColor(p.b300)
-            }
-            .padding(16)
-            .card()
-        }
-        .buttonStyle(Pressable())
-    }
-
-    // MARK: - البريدُ وكلمةُ المرور
-
-    private var account: some View {
-        Panel(title: "الحساب") {
-            InfoRow(label: "البريد الإلكتروني", value: user.str("email"))
+    private var emailCard: some View {
+        rowCard("البريد الإلكتروني", user.str("email"), button: showEmail ? "إلغاء" : "تغيير البريد",
+                tap: { showEmail.toggle(); emailNote = "" }) {
             if showEmail {
                 plain("البريد الجديد", $newEmail, keyboard: .emailAddress)
                 secure("كلمة المرور (للتأكيد)", $emailPw)
                 FormNote(text: emailNote, ok: emailNote.hasPrefix("تم"))
-                HStack(spacing: 8) {
-                    WideButton(label: "حفظ البريد الجديد", busy: busy == "email") { Task { await changeEmail() } }
-                    WideButton(label: "إلغاء", secondary: true) { showEmail = false }
-                }
-            } else {
-                PillButton(label: "تغيير البريد") { showEmail = true; emailNote = "" }
+                WideButton(label: "حفظ البريد الجديد", busy: busy == "email") { Task { await changeEmail() } }
             }
-            Divider()
-            Text("كلمة المرور").font(.system(size: 13.5, weight: .bold)).foregroundColor(p.b700)
-            Text("عند تغييرها تُنهى الجلسات المفتوحة على أجهزتك الأخرى")
-                .font(.system(size: 11.5)).foregroundColor(p.b500)
+        }
+    }
+
+    @ViewBuilder
+    private var googleCard: some View {
+        if !googleClient.isEmpty {
+            rowCard("الدخول بحساب جوجل",
+                    google ? "✓ حسابك مربوطٌ بجوجل — تدخل به من صفحة الدخول بزرّ «المتابعة باستخدام Google»."
+                           : "اربط حسابك بجوجل فتدخل به بلمسةٍ دون كلمة مرور.",
+                    button: nil, tap: nil) {
+                if google {
+                    Button { Task { await unlinkGoogle() } } label: {
+                        Text(busy == "google" ? "…" : "فكّ الربط").font(.system(size: 12.5, weight: .semibold))
+                            .foregroundColor(p.errFg).underline()
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    WideButton(label: busy == "google" ? "ننتظر جوجل…" : "اربط حسابي بجوجل", busy: busy == "google", secondary: true) {
+                        linkGoogle()
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var blockedCard: some View {
+        if !blocked.isEmpty {
+            Panel(title: "الأعضاء المحظورون", note: "لا ترى رسائلهم في الغرف، ولا يراسلونك ولا تراسلهم.") {
+                ForEach(blocked) { b in
+                    HStack(spacing: 10) {
+                        Avatar(url: b.avatar, size: 32)
+                        Text(b.name).font(.system(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
+                        Spacer()
+                        PillButton(label: "إلغاء الحظر") { Task { await unblock(b.id) } }
+                    }
+                }
+            }
+        }
+    }
+
+    private var passwordCard: some View {
+        rowCard("كلمة المرور", "عند تغييرها تُنهى الجلسات المفتوحة على أجهزتك الأخرى",
+                button: showPw ? "إلغاء" : "تغيير كلمة المرور", tap: { showPw.toggle(); pwNote = "" }) {
             if showPw {
                 secure("كلمة المرور الحالية", $pwNow)
                 secure("كلمة المرور الجديدة (6 أحرف على الأقل)", $pwNew)
                 secure("تأكيد كلمة المرور الجديدة", $pwAgain)
                 FormNote(text: pwNote, ok: pwNote.hasPrefix("تم"))
-                HStack(spacing: 8) {
-                    WideButton(label: "حفظ كلمة المرور", busy: busy == "pw") { Task { await changePassword() } }
-                    WideButton(label: "إلغاء", secondary: true) { showPw = false }
-                }
-            } else {
-                PillButton(label: "تغيير") { showPw = true; pwNote = "" }
+                WideButton(label: "حفظ كلمة المرور", busy: busy == "pw") { Task { await changePassword() } }
             }
         }
     }
 
-    private var danger: some View {
-        VStack(spacing: 12) {
-            WideButton(label: "الخروج من الحساب", secondary: true) { askSignOut = true }
-            Panel(title: "حذف الحساب") {
-                Text("تُمحى بياناتك كلُّها: اسمك وبريدك وهاتفك وصورتك وملفُّك وسجلُّ أورادك. وتبقى رسائلُك في الغرف باسم «عضو محذوف» فلا ينقطع سياقُ المحادثات. ولا رجعة فيه.")
-                    .font(.system(size: 12.5)).foregroundColor(p.b600)
-                    .fixedSize(horizontal: false, vertical: true)
-                WideButton(label: busy == "delete" ? "جارٍ الحذف…" : "حذف حسابي نهائياً", busy: busy == "delete", danger: true, secondary: true) {
-                    askDelete = true
+    private var notifyLink: some View {
+        Button { shell.go("/notifications") } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("التنبيهات").font(.system(size: 15, weight: .bold)).foregroundColor(p.b800)
+                    Text("تفعيل الإشعارات على جهازك، وما يصلك منها، ومواعيد تذكير الأوراد.")
+                        .font(.system(size: 12)).foregroundColor(p.b500)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text("‹").foregroundColor(p.b300)
+            }
+            .padding(18)
+            .card()
+        }
+        .buttonStyle(Pressable())
+    }
+
+    /// حجمُ الخطّ — يُحفظ في الحساب فيتبع صاحبَه في صفحات الموقع (`/api/me/font`).
+    private var fontCard: some View {
+        let now = user.int("font_scale", 100)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("حجم الخط").font(.system(size: 15, weight: .bold)).foregroundColor(p.b800)
+            Text("يُطبَّق على الموقع كلّه، ويُحفظ في حسابك فيتبعك على أجهزتك.")
+                .font(.system(size: 12)).foregroundColor(p.b500)
+            HStack(spacing: 8) {
+                ForEach([(90, "صغير", 13.0), (100, "عادي", 15.0), (115, "كبير", 17.0), (130, "كبير جداً", 19.0)], id: \.0) { v, label, size in
+                    let on = now == v
+                    Button { Task { await setFont(v) } } label: {
+                        VStack(spacing: 2) {
+                            Text("أ").font(.system(size: CGFloat(size), weight: .bold))
+                            Text(label).font(.system(size: 10.5))
+                        }
+                        .foregroundColor(on ? .white : p.b700)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.primary : p.b50))
+                    }
+                    .buttonStyle(Pressable())
                 }
             }
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    // MARK: - البيانات
+
+    private var basics: some View {
+        Panel(title: "البيانات الأساسية") {
+            field("الاسم الكامل *", "full_name", hint: "مثال: محمد أحمد")
+            if user.str("role") == "admin" {
+                field("لقبك كما يظهر في بطاقتك", "title", hint: "مثال: مشرف الحلقات")
+            }
+            field("رقم الهاتف *", "phone", hint: "+90 5xx xxx xx xx", keyboard: .phonePad, ltr: true)
+            birthRow
+            nationalityRow
+            choice("الحالة الاجتماعية *", "marital_status", lists.marital, empty: "لم يتم التحديد")
+            area("نبذة عنك", "bio", hint: "تعريف مختصر يظهر لإخوانك في الملتقى")
+        }
+    }
+
+    private var place: some View {
+        Panel(title: "الموقع الجغرافي") {
+            choice("الدولة *", "country", lists.countries, empty: "اختر الدولة") { user["city"] = "" }
+            let cities = lists.cities[user.str("country")] ?? []
+            if cities.isEmpty {
+                field("المدينة *", "city", hint: user.str("country").isEmpty ? "اختر الدولة أوّلاً" : "اسم المدينة")
+            } else {
+                choice("المدينة *", "city", cities, empty: "اختر المدينة")
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                label("وقتُ العصر — على أيّ مذهب؟")
+                Menu {
+                    Button("الجمهور — إذا صار ظلُّ الشيء مثلَه") { user["asr_madhhab"] = "" }
+                    Button("الحنفيّة — إذا صار ظلُّ الشيء مثليه") { user["asr_madhhab"] = "hanafi" }
+                } label: {
+                    SelectBox(text: user.str("asr_madhhab") == "hanafi" ? "الحنفيّة — إذا صار ظلُّ الشيء مثليه" : "الجمهور — إذا صار ظلُّ الشيء مثلَه", wide: true)
+                }
+                Text("عليه يُحسب وقتُ العصر في صفحة الأوراد. وأوقاتُ الصلاة تُؤخذ من مدينتك ومن منطقتك الزمنيّة — وهذه تُضبط في صفحة «إعدادات الصلاة».")
+                    .font(.system(size: 11)).foregroundColor(p.b500)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var study: some View {
+        Panel(title: "الدراسة الجامعية والتخصصات الدينية والعمل") {
+            Group {
+                choice("الدرجة العلمية *", "study_level", lists.degrees, empty: "غير محدّدة")
+                suggest("التخصص الدراسي", "study_major", lists.majors)
+                suggest("التخصص في العلوم الشرعية (إن وجد)", "specialty", lists.specialties)
+                suggest("العمل *", "occupation", lists.occupations)
+                field("تفاصيل العمل", "occupation_details", hint: "المسمّى الوظيفي، ومكان العمل… (اختياري)")
+                hifzRow
+            }
+            Group {
+                VStack(alignment: .leading, spacing: 4) {
+                    label("دخول الخلوة")
+                    Menu {
+                        Button("لم أدخل الخلوة بعد") { user["khalwa"] = false }
+                        Button("دخلت الخلوة") { user["khalwa"] = true }
+                    } label: { SelectBox(text: user.bool("khalwa") ? "دخلت الخلوة" : "لم أدخل الخلوة بعد", wide: true) }
+                    Text("إن كنت دخلتها فاخترها هنا.").font(.system(size: 11)).foregroundColor(p.b500)
+                }
+                yearRow
+                field("الإجازات", "ijazat", hint: "إجازة برواية حفص، إجازة في الحديث ...")
+                ijazaFiles
+                area("الكتب التي تمّت دراستها على \(lists.sheikh)", "books_studied", hint: "اذكر الكتب التي درستها...")
+            }
+        }
+    }
+
+    private var socials: some View {
+        Panel(title: "مواقع التواصل", note: "اكتب اسم المستخدم أو الرابط الكامل — تظهر لإخوانك في صفحتك الشخصية.") {
+            field("تيليجرام", "telegram", hint: "", ltr: true)
+            field("إنستغرام", "instagram", hint: "", ltr: true)
+            field("فيسبوك", "facebook", hint: "", ltr: true)
+            field("إكس (تويتر)", "twitter", hint: "", ltr: true)
+            field("موقع أو رابط آخر", "website", hint: "https://", ltr: true)
+        }
+    }
+
+    // MARK: - الإجازات — داخل قسم الدراسة كالموقع
+
+    private var ijazaFiles: some View {
+        let files = user.strings("ijaza_files")
+        return VStack(alignment: .leading, spacing: 8) {
+            label("صور الإجازات أو ملفات PDF")
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $ijazaPick, matching: .images) {
+                    Text("إضافة ملف").font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                }
+                Button { pdfImport = true } label: {
+                    Text("إضافة PDF").font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                }
+                if busy == "ijaza" { ProgressView() }
+            }
+            .disabled(busy == "ijaza")
+            if files.isEmpty {
+                Text("لم تُضف ملفاً بعد. تُقبل الصور وملفات PDF.").font(.system(size: 11.5)).foregroundColor(p.b500)
+            }
+            ForEach(Array(files.enumerated()), id: \.offset) { i, f in
+                HStack {
+                    Button { if let u = absURL(f) { openURL(u) } } label: {
+                        Text((f.lowercased().hasSuffix(".pdf") ? "📄 ملف PDF" : "🖼️ صورة إجازة") + " \(i + 1)")
+                            .font(.system(size: 13, weight: .semibold)).foregroundColor(p.b600)
+                    }
+                    Spacer()
+                    Button("حذف") { Task { await removeIjaza(f) } }
+                        .font(.system(size: 12, weight: .semibold)).foregroundColor(p.errFg)
+                        .disabled(busy == "ijaza")
+                }
+            }
+            FormNote(text: ijazaNote)
+        }
+    }
+
+    // MARK: - حذف الحساب — كبطاقة الموقع
+
+    private var danger: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("حذف الحساب").font(.system(size: 15, weight: .bold)).foregroundColor(Color(hex: 0xB91C1C))
+            Text("يُمحى حسابك وبياناتك كلُّها: اسمك وبريدك وهاتفك وصورتك وملفُّك وسجلُّ أورادك. وتبقى رسائلُك في الغرف باسم «عضو محذوف» فلا ينقطع سياقُ المحادثات. ولا رجعة في الحذف.")
+                .font(.system(size: 12)).foregroundColor(p.b600)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("تفاصيل الحذف") { shell.go("/delete-account") }
+                .font(.system(size: 12, weight: .semibold)).foregroundColor(p.primary)
+            Button { askDelete = true } label: {
+                Text(busy == "delete" ? "جارٍ الحذف…" : "حذف حسابي نهائياً")
+                    .font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0xDC2626)))
+            }
+            .buttonStyle(Pressable())
+            .disabled(busy == "delete")
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(edge: Color(hex: 0xFECACA))
+    }
+
+    private func setFont(_ v: Int) async {
+        user["font_scale"] = v
+        _ = try? await Net.send("POST", "/api/me/font", ["scale": v])
     }
 
     // MARK: - حقول

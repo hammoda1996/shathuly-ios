@@ -113,7 +113,7 @@ struct MajalisView: View {
             }
             Spacer()
             if data?.canAdd == true {
-                PillButton(label: "+ مدينة", primary: true) { shell.goWeb("/majalis") }
+                PillButton(label: "+ إضافة مدينة", primary: true) { shell.goWeb("/majalis") }
             }
         }
         MajalisRemind()

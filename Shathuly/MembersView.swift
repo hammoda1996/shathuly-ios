@@ -17,11 +17,22 @@ struct MemberRow: Identifiable, Hashable {
     let online: Bool
     let joinedAt: Date?
     let lastSeen: Date?
+    var halaqa: String = ""
+    var studyLevel: String = ""
+    var hifz: Int = 0
 
     var place: String { [city, country].filter { !$0.isEmpty }.joined(separator: "، ") }
 
     /// ما يُبحث فيه.
-    var haystack: String { [name, city, country, occupation, specialty, nationality, title].joined(separator: " ") }
+    var haystack: String { [name, city, country, nationality, occupation, specialty, studyLevel, halaqa].joined(separator: " ") }
+
+    /// كم يوماً غاب — و‎-1‎ لمن لم يدخل بعد (كـ`daysAway` في الموقع).
+    var daysAway: Int {
+        guard let s = lastSeen else { return -1 }
+        return Int(Date().timeIntervalSince(s) / 86400)
+    }
+
+    var badge: String { !title.isEmpty ? title : isAdmin ? "مشرف" : roomsOfficer ? "مسؤول المذاكرات" : "" }
 
     static func parseList(_ o: JSON) -> [MemberRow] {
         o.arr("members").compactMap { m in
@@ -34,7 +45,9 @@ struct MemberRow: Identifiable, Hashable {
                 specialty: m.str("specialty"), isAdmin: m.bool("is_admin"),
                 roomsOfficer: m.bool("rooms_officer"), title: m.str("title"),
                 online: m.bool("online"), joinedAt: Clock.parse(m.str("created_at")),
-                lastSeen: Clock.parse(m.str("last_seen"))
+                lastSeen: Clock.parse(m.str("last_seen")),
+                halaqa: m.str("halaqa"), studyLevel: m.str("study_level"),
+                hifz: m.isNull("hifz_juz") ? 0 : m.int("hifz_juz")
             )
         }
     }
@@ -80,8 +93,8 @@ enum Arabic {
 
 // MARK: - الشاشة
 
-/// الأعضاءُ أصليّةً — كـ`MembersScreen.kt`: بحثٌ، وتصفيةٌ بالدولة والمدينة، والمتّصلون، والمشرفون،
-/// وترتيبٌ بالاسم أو الأحدث أو المتّصلين. وصفحةُ العضو صفحةُ الموقع.
+/// الأعضاءُ أصليّةً — على صورة صفحة الموقع: «أعضاء شاذلي حلب» وعددُهم، وبطاقةُ تصفيةٍ
+/// (بحثٌ، والدولةُ والمدينة، والترتيب، والمتّصلون، والمشرفون، وتصفيةٌ أوسع)، ثمّ بطاقاتُ الأعضاء.
 struct MembersView: View {
     @EnvironmentObject private var repo: Repo
     @EnvironmentObject private var shell: Shell
@@ -91,21 +104,38 @@ struct MembersView: View {
     @State private var city = ""
     @State private var onlyOnline = false
     @State private var onlyAdmins = false
-    @State private var sort = "name"
+    @State private var sort = "alpha"
+    @State private var more = false
+    @State private var specialty = ""
+    @State private var occupation = ""
+    @State private var nationality = ""
+    @State private var seen = 0
+    @State private var minHifz = 0
+
+    private var isAdmin: Bool { shell.isAdmin || repo.snap?.isAdmin == true }
+
+    private static let sorts: [(String, String)] = [
+        ("alpha", "بالحروف"), ("new", "الأحدث انضماماً"), ("online", "المتّصلون أوّلاً"),
+        ("seen", "آخر ظهور: الأقربُ أوّلاً"), ("away", "آخر ظهور: الأبعدُ أوّلاً"),
+    ]
+    private static let seens: [(Int, String)] = [
+        (0, "آخرُ ظهور: الكلّ"), (-1, "ظهر اليوم"), (-7, "ظهر هذا الأسبوع"), (-30, "ظهر هذا الشهر"),
+        (3, "غاب ٣ أيّامٍ فأكثر"), (7, "غاب أسبوعاً فأكثر"), (30, "غاب شهراً فأكثر"), (90, "غاب ٣ أشهرٍ فأكثر"),
+    ]
+    private static let hifzes: [(Int, String)] = [
+        (0, "الحفظ: الكلّ"), (1, "جزءٌ فأكثر"), (5, "خمسةٌ فأكثر"), (10, "عشرةٌ فأكثر"), (30, "القرآن كلّه"),
+    ]
 
     var body: some View {
         let all = repo.members ?? []
         let list = filtered(all)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("الأعضاء").font(.system(size: 21, weight: .bold)).foregroundColor(p.b800)
+            LazyVStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("أعضاء \(Site.name)").font(.system(size: 22, weight: .bold)).foregroundColor(p.b800)
                     Spacer()
-                    if !all.isEmpty {
-                        Text("\(list.count) من \(all.count)").font(.system(size: 12)).foregroundColor(p.b500)
-                    }
+                    Text("\(list.count) عضو").font(.system(size: 12)).foregroundColor(p.b500)
                 }
-                search
                 filters(all)
                 if repo.members == nil {
                     EmptyCard(text: repo.membersError.isEmpty ? "جارٍ الجلب…" : "\(repo.membersError) — اسحب الشاشةَ للأسفل لتُعاد المحاولة")
@@ -127,82 +157,122 @@ struct MembersView: View {
         .task { await repo.refreshMembersIfStale() }
     }
 
-    private var search: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundColor(p.b400)
-            TextField("ابحث باسمٍ أو مدينةٍ أو عمل", text: $q)
-                .font(.system(size: 14))
-                .submitLabel(.search)
-            if !q.isEmpty {
-                Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(p.b300) }
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.b100, lineWidth: 1))
+    private var anyFilter: Bool {
+        !q.isEmpty || !country.isEmpty || !city.isEmpty || onlyOnline || onlyAdmins
+            || !specialty.isEmpty || !occupation.isEmpty || !nationality.isEmpty || seen != 0 || minHifz != 0
+    }
+
+    private func clearAll() {
+        q = ""; country = ""; city = ""; onlyOnline = false; onlyAdmins = false
+        specialty = ""; occupation = ""; nationality = ""; seen = 0; minHifz = 0
     }
 
     private func filters(_ all: [MemberRow]) -> some View {
         let countries = Arabic.unique(all.map(\.country))
         let cities = Arabic.unique(all.filter { country.isEmpty || Arabic.same($0.country, country) }.map(\.city))
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: 12) {
+            InputBox(hint: "ابحث بالاسم أو المدينة أو الحلقة...", text: $q)
+            HStack(spacing: 12) {
                 Menu {
-                    Button("كلّ الدول") { country = ""; city = "" }
+                    Button("كل الدول") { country = ""; city = "" }
                     ForEach(countries, id: \.self) { c in Button(c) { country = c; city = "" } }
-                } label: { FilterChip(label: country.isEmpty ? "الدولة" : country, on: !country.isEmpty) }
+                } label: { SelectBox(text: country.isEmpty ? "كل الدول" : country, wide: true) }
                 Menu {
-                    Button("كلّ المدن") { city = "" }
+                    Button("كل المدن") { city = "" }
                     ForEach(cities, id: \.self) { c in Button(c) { city = c } }
-                } label: { FilterChip(label: city.isEmpty ? "المدينة" : city, on: !city.isEmpty) }
-                Button { onlyOnline.toggle() } label: { FilterChip(label: "المتّصلون", on: onlyOnline, icon: onlyOnline ? "checkmark" : "") }
-                Button { onlyAdmins.toggle() } label: { FilterChip(label: "المشرفون", on: onlyAdmins, icon: onlyAdmins ? "checkmark" : "") }
+                } label: { SelectBox(text: city.isEmpty ? "كل المدن" : city, wide: true) }
+            }
+            Flow(spacing: 8, lineSpacing: 8) {
                 Menu {
-                    Button("بالاسم") { sort = "name" }
-                    Button("الأحدث انضماماً") { sort = "new" }
-                    Button("المتّصلون أوّلاً") { sort = "online" }
-                } label: {
-                    FilterChip(label: sort == "new" ? "الأحدث" : sort == "online" ? "المتّصلون أوّلاً" : "بالاسم", on: false, icon: "arrow.up.arrow.down")
+                    ForEach(Self.sorts, id: \.0) { s in Button(s.1) { sort = s.0 } }
+                } label: { SelectBox(text: Self.sorts.first { $0.0 == sort }?.1 ?? "بالحروف") }
+                TextToggle(label: "● المتّصلون الآن", on: onlyOnline, onBg: Color(hex: 0xD1FAE5), onFg: Color(hex: 0x047857)) { onlyOnline.toggle() }
+                TextToggle(label: "★ المشرفون فقط", on: onlyAdmins, onBg: p.gold500.opacity(0.15), onFg: p.gold600) { onlyAdmins.toggle() }
+                TextToggle(label: more ? "تصفيةٌ أقلّ" : "تصفيةٌ أوسع") { more.toggle() }
+                if anyFilter {
+                    TextToggle(label: "مسحُ التصفية", on: true, onBg: .clear, onFg: p.errFg) { clearAll() }
                 }
-                if !country.isEmpty || !city.isEmpty || onlyOnline || onlyAdmins || !q.isEmpty {
-                    Button("مسحُ التصفية") {
-                        q = ""; country = ""; city = ""; onlyOnline = false; onlyAdmins = false
-                    }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(p.errFg)
-                    .padding(.horizontal, 6)
+                if isAdmin {
+                    TextToggle(label: "دليل المشرفين") { shell.goWeb("/members") }
+                }
+            }
+            if more {
+                Rectangle().fill(p.b50).frame(height: 1)
+                VStack(spacing: 10) {
+                    Menu {
+                        Button("كلّ التخصّصات") { specialty = "" }
+                        ForEach(Arabic.unique(all.map(\.specialty)), id: \.self) { c in Button(c) { specialty = c } }
+                    } label: { SelectBox(text: specialty.isEmpty ? "كلّ التخصّصات" : specialty, wide: true) }
+                    Menu {
+                        Button("كلّ المهن") { occupation = "" }
+                        ForEach(Arabic.unique(all.map(\.occupation)), id: \.self) { c in Button(c) { occupation = c } }
+                    } label: { SelectBox(text: occupation.isEmpty ? "كلّ المهن" : occupation, wide: true) }
+                    Menu {
+                        Button("كلّ الجنسيّات") { nationality = "" }
+                        ForEach(Arabic.unique(all.flatMap { $0.nationality.components(separatedBy: "، ") }), id: \.self) { c in
+                            Button(c) { nationality = c }
+                        }
+                    } label: { SelectBox(text: nationality.isEmpty ? "كلّ الجنسيّات" : nationality, wide: true) }
+                    Menu {
+                        ForEach(Self.seens, id: \.0) { s in Button(s.1) { seen = s.0 } }
+                    } label: { SelectBox(text: Self.seens.first { $0.0 == seen }?.1 ?? "آخرُ ظهور: الكلّ", wide: true) }
+                    Menu {
+                        ForEach(Self.hifzes, id: \.0) { s in Button(s.1) { minHifz = s.0 } }
+                    } label: { SelectBox(text: Self.hifzes.first { $0.0 == minHifz }?.1 ?? "الحفظ: الكلّ", wide: true) }
                 }
             }
         }
+        .padding(16)
+        .card()
     }
 
     private func filtered(_ all: [MemberRow]) -> [MemberRow] {
-        var list = all
-        if !country.isEmpty { list = list.filter { Arabic.same($0.country, country) } }
-        if !city.isEmpty { list = list.filter { Arabic.same($0.city, city) } }
-        if onlyOnline { list = list.filter(\.online) }
-        if onlyAdmins { list = list.filter { $0.isAdmin || $0.roomsOfficer } }
         let needle = q.trimmingCharacters(in: .whitespaces)
-        if !needle.isEmpty { list = list.filter { Arabic.contains($0.haystack, needle) } }
+        var list = all.filter { m in
+            if !country.isEmpty && !Arabic.same(m.country, country) { return false }
+            if !city.isEmpty && !Arabic.same(m.city, city) { return false }
+            if !specialty.isEmpty && !Arabic.same(m.specialty, specialty) { return false }
+            if !occupation.isEmpty && !Arabic.same(m.occupation, occupation) { return false }
+            if !nationality.isEmpty && !Arabic.contains(m.nationality, nationality) { return false }
+            if minHifz > 0 && m.hifz < minHifz { return false }
+            if onlyOnline && !m.online { return false }
+            if onlyAdmins && !m.isAdmin && !m.roomsOfficer { return false }
+            if seen != 0 {
+                let d = m.daysAway
+                if seen > 0 && !(d < 0 || d >= seen) { return false }
+                if seen < 0 && (d < 0 || d > -seen) { return false }
+            }
+            if !needle.isEmpty && !Arabic.contains(m.haystack, needle) { return false }
+            return true
+        }
+        let byName: (MemberRow, MemberRow) -> Bool = { Arabic.normalize($0.name) < Arabic.normalize($1.name) }
         switch sort {
         case "new":
             list.sort { ($0.joinedAt ?? .distantPast) > ($1.joinedAt ?? .distantPast) }
-        case "online":
-            list.sort { a, b in
-                if a.online != b.online { return a.online }
-                return Arabic.normalize(a.name) < Arabic.normalize(b.name)
+        case "seen", "away":
+            func at(_ m: MemberRow) -> Double {
+                if m.online { return .infinity }
+                return m.lastSeen?.timeIntervalSince1970 ?? -.infinity
             }
+            list.sort { a, b in
+                let x = at(a), y = at(b)
+                if x == y { return byName(a, b) }
+                return sort == "seen" ? x > y : x < y
+            }
+        case "online":
+            list.sort { a, b in a.online != b.online ? a.online : byName(a, b) }
         default:
-            list.sort { Arabic.normalize($0.name) < Arabic.normalize($1.name) }
+            list.sort(by: byName)
         }
         return list
     }
 
+    /// بطاقةُ العضو — كـ`MemberCard` في الموقع: صورتُه، واسمُه ولقبُه، وعملُه، وآخرُ ظهوره.
     private func card(_ m: MemberRow) -> some View {
         Button { shell.go("/members/\(m.id)") } label: {
             HStack(spacing: 12) {
                 ZStack(alignment: .bottomLeading) {
-                    Avatar(url: m.avatar, size: 46)
+                    Avatar(url: m.avatar, size: 42)
                     if m.online {
                         Circle().fill(Color(hex: 0x10B981))
                             .frame(width: 11, height: 11)
@@ -213,21 +283,23 @@ struct MembersView: View {
                     HStack(spacing: 6) {
                         Text(m.name.isEmpty ? "عضو" : m.name)
                             .font(.system(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
-                        let badge = !m.title.isEmpty ? m.title : m.isAdmin ? "مشرف" : m.roomsOfficer ? "مسؤول المذاكرات" : ""
-                        if !badge.isEmpty { GoldChip(text: badge).lineLimit(1) }
+                        if !m.badge.isEmpty {
+                            Text(m.badge).font(.system(size: 10, weight: .semibold)).foregroundColor(p.gold600)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(Capsule().fill(p.gold500.opacity(0.15)))
+                                .lineLimit(1)
+                        }
                     }
-                    Text([m.occupation, m.place].filter { !$0.isEmpty }.joined(separator: " · ").isEmpty ? "—" : [m.occupation, m.place].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text(m.occupation.isEmpty ? "—" : m.occupation)
                         .font(.system(size: 11.5)).foregroundColor(p.b500).lineLimit(1)
-                    if m.online {
-                        Text("متّصل الآن").font(.system(size: 10.5)).foregroundColor(Color(hex: 0x10B981))
-                    } else if let seen = m.lastSeen {
-                        Text("آخر ظهور " + Clock.ago(seen)).font(.system(size: 10.5)).foregroundColor(p.b400)
-                    }
+                    Text(m.online ? "حاضرٌ الآن" : m.lastSeen.map { "آخر ظهور " + Clock.ago($0) } ?? "لم يدخل بعد")
+                        .font(.system(size: 10.5, weight: m.online ? .semibold : .regular))
+                        .foregroundColor(m.online ? Color(hex: 0x059669) : p.b400)
+                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundColor(p.b300)
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
+            .padding(12)
             .card()
         }
         .buttonStyle(Pressable())
