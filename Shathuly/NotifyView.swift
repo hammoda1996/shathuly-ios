@@ -85,6 +85,8 @@ struct NotifyView: View {
             toggle("المجالسُ والأسئلة", "عند نشر مجلسٍ أو طرح سؤالٍ جديد", $majalis)
             toggle("المكتبة", "عند إضافة كتابٍ أو تسجيلٍ جديد", $library)
             toggle("تذكيرُ الأوراد", "في الوقت الذي تختاره أدناه", $awrad)
+            Divider()
+            MajalisRemind(always: true)
         }
     }
 

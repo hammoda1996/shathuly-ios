@@ -8,6 +8,8 @@ struct MCity: Identifiable, Hashable {
     let name: String
     let mine: Bool
     let canManage: Bool
+    /// صورتُها في بطاقتها (2.120) — أو خالٍ.
+    var image: String = ""
 }
 
 struct MItem: Identifiable, Hashable {
@@ -41,7 +43,7 @@ struct MajalisData {
         let cities = o.arr("cities").compactMap { c -> MCity? in
             let id = c.str("id")
             if id.isEmpty { return nil }
-            return MCity(id: id, name: c.str("name"), mine: c.bool("mine"), canManage: c.bool("can_manage"))
+            return MCity(id: id, name: c.str("name"), mine: c.bool("mine"), canManage: c.bool("can_manage"), image: c.str("image"))
         }
         let items = o.arr("majalis").map { m in
             MItem(
@@ -114,37 +116,23 @@ struct MajalisView: View {
                 PillButton(label: "+ مدينة", primary: true) { shell.goWeb("/majalis") }
             }
         }
+        MajalisRemind()
         let cities = data?.cities ?? []
         if cities.isEmpty {
             EmptyCard(text: data == nil ? (repo.majalisError.isEmpty ? "جارٍ الجلب…" : "\(repo.majalisError) — اسحب الشاشةَ للأسفل لتُعاد المحاولة") : "لم تُضف مدنٌ بعد.")
         } else {
             let items = data?.items ?? []
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            /* المدنُ بطاقاتٌ متتالية بصورها (2.120) — وعمودان في الآيباد */
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)], spacing: 10) {
                 ForEach(cities) { c in
                     let inCity = items.filter { $0.cityId == c.id }
                     let todayN = inCity.filter { $0.until(today) == 0 }.count
                     Button { withAnimation(.easeOut(duration: 0.15)) { cityId = c.id } } label: {
-                        VStack(alignment: .leading, spacing: 0) {
-                            HStack(alignment: .top) {
-                                Letter(name: c.name, size: 40)
-                                Spacer()
-                                if c.mine { GoldChip(text: "مدينتك") }
-                            }
-                            Text(c.name)
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(p.b800)
-                                .lineLimit(1)
-                                .padding(.top, 12)
-                            Text(countText(inCity.count))
-                                .font(.system(size: 11)).foregroundColor(p.b500)
-                                .padding(.top, 2)
-                            Text(todayN > 0 ? "اليوم: " + (todayN == 1 ? "مجلس" : countText(todayN)) : " ")
-                                .font(.system(size: 11, weight: .semibold)).foregroundColor(p.gold600)
-                                .padding(.top, 4)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                        .card(edge: c.mine ? p.gold500 : nil)
+                        CityCard(
+                            city: c,
+                            count: countText(inCity.count),
+                            today: todayN > 0 ? "اليوم: " + (todayN == 1 ? "مجلس" : countText(todayN)) : ""
+                        )
                     }
                     .buttonStyle(Pressable())
                 }
@@ -160,6 +148,12 @@ struct MajalisView: View {
             .sorted { ($0.until(today), $0.minutes, $0.title) < ($1.until(today), $1.minutes, $1.title) }
         Button { withAnimation(.easeOut(duration: 0.15)) { cityId = "" } } label: {
             Text("→  كلّ المدن").font(.system(size: 12, weight: .semibold)).foregroundColor(p.b600)
+        }
+        if let u = absURL(c.image) {
+            Color.clear
+                .frame(height: 180)
+                .overlay(AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { p.b50 })
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         HStack(spacing: 12) {
             Letter(name: c.name, size: 44)
@@ -375,5 +369,164 @@ struct ImageViewer: View {
             .padding(8)
         }
         .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// بطاقةُ المدينة (2.120): صورتُها عريضةً وفوقها اسمُها وعددُ مجالسها — ومن بلا صورة فبلون الملتقى.
+struct CityCard: View {
+    @Environment(\.palette) private var p
+    let city: MCity
+    let count: String
+    let today: String
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+                .overlay {
+                    if let u = absURL(city.image) {
+                        AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { p.b200 }
+                    } else {
+                        LinearGradient(colors: [p.b600, p.b400], startPoint: .leading, endPoint: .trailing)
+                            .overlay(
+                                Image(systemName: "building.2")
+                                    .font(.system(size: 64))
+                                    .foregroundColor(.white.opacity(0.18))
+                            )
+                    }
+                }
+                .clipped()
+            LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.2), .clear], startPoint: .bottom, endPoint: .top)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(city.name)
+                    .font(.system(size: 21, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(count).foregroundColor(.white.opacity(0.88))
+                    if !today.isEmpty {
+                        Text("· " + today).fontWeight(.semibold).foregroundColor(Color(hex: 0xFDE68A))
+                    }
+                }
+                .font(.system(size: 12))
+            }
+            .padding(14)
+        }
+        .frame(height: 160)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(alignment: .topLeading) {
+            if city.mine {
+                Text("مدينتك")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(p.gold500))
+                    .padding(10)
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(city.mine ? p.gold500 : .clear, lineWidth: 2)
+        )
+        .shadow(color: p.shadow, radius: 6, x: 0, y: 2)
+    }
+}
+
+/// «ذكّرني بمجالس مدينتي» (2.121) — يُحفظ في الخادم (`/api/me/majalis-remind`)، والإشعارُ منه.
+struct MajalisRemind: View {
+    @Environment(\.palette) private var p
+    /// في التنبيهات يظهر ولو لم تكن لمدينته مجالس — فيُقال له ذلك.
+    var always = false
+    @State private var loaded = false
+    @State private var on = false
+    @State private var before = 60
+    @State private var choices = [30, 60, 120, 180]
+    @State private var city = ""
+    @State private var cityId = ""
+    @State private var busy = false
+    @State private var error = ""
+
+    var body: some View {
+        Group {
+            if loaded && (always || !cityId.isEmpty) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(isOn: Binding(get: { on }, set: { v in Task { await save(on: v, before: nil) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("🔔 ذكّرني بمجالس مدينتي" + (city.isEmpty ? "" : " (\(city))"))
+                                .font(.system(size: 14, weight: .bold)).foregroundColor(p.b800)
+                            Text(cityId.isEmpty
+                                 ? (city.isEmpty ? "حدّد مدينتك في «حسابي» أوّلاً." : "لا مجالسَ مسجّلةٌ لمدينتك بعد — ويصلك التذكيرُ حين تُضاف.")
+                                 : "يصلك إشعارٌ قبل كلّ مجلسٍ في مدينتك — ومن كان بعد صلاةٍ فبوقتها في مدينتك.")
+                                .font(.system(size: 11.5)).foregroundColor(p.b500)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(p.primary)
+                    .disabled(busy || city.isEmpty)
+                    if on {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(choices, id: \.self) { m in
+                                    Button { Task { await save(on: nil, before: m) } } label: {
+                                        FilterChip(label: label(m), on: before == m, icon: "")
+                                    }
+                                    .disabled(busy)
+                                }
+                            }
+                        }
+                    }
+                    if !error.isEmpty {
+                        Text(error).font(.system(size: 12)).foregroundColor(p.errFg)
+                    }
+                }
+                .padding(always ? 0 : 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(always ? Color.clear : p.surface)
+                        .shadow(color: always ? .clear : p.shadow, radius: 6, x: 0, y: 2)
+                )
+            }
+        }
+        .task { await load() }
+    }
+
+    private func label(_ m: Int) -> String {
+        switch m {
+        case 30: return "قبله بنصف ساعة"
+        case 60: return "قبله بساعة"
+        case 120: return "قبله بساعتين"
+        case 180: return "قبله بثلاث ساعات"
+        default: return "قبله بـ\(m) دقيقة"
+        }
+    }
+
+    private func apply(_ o: JSON) {
+        on = o.bool("on")
+        before = o.int("before", 60)
+        let c = ((o["choices"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }
+        if !c.isEmpty { choices = c }
+        city = o.str("city")
+        cityId = o.str("city_id")
+        loaded = true
+    }
+
+    private func load() async {
+        if Demo.on { return }
+        if let o = try? await Net.get("/api/me/majalis-remind") { apply(o) }
+    }
+
+    private func save(on newOn: Bool?, before newBefore: Int?) async {
+        busy = true
+        error = ""
+        defer { busy = false }
+        var body: JSON = [:]
+        if let newOn { body["on"] = newOn }
+        if let newBefore { body["before"] = newBefore }
+        do {
+            apply(try await Net.send("PUT", "/api/me/majalis-remind", body))
+        } catch {
+            self.error = Net.message(error)
+        }
     }
 }
