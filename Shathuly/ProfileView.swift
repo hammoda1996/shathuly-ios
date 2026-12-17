@@ -155,30 +155,46 @@ struct ProfileView: View {
     // MARK: - الصورة — كبطاقة الموقع: الاسمُ والبريدُ وزرُّ التغيير، والصورةُ بجانبها
 
     private var head: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(user.str("full_name").isEmpty ? "عضو" : user.str("full_name"))
-                    .font(.display(size: 17, weight: .bold)).foregroundColor(p.b800)
+        /* كالموقع: الصورةُ في البداية وسطَ البطاقة، وبجانبها الاسمُ والبريدُ وزرُّ الصورة وشرطُها */
+        HStack(alignment: .center, spacing: 16) {
+            Avatar(url: user.str("avatar_url"), size: 72)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(user.str("full_name").isEmpty ? "عضو جديد" : user.str("full_name"))
+                    .font(.display(size: 16, weight: .bold)).foregroundColor(p.b800)
+                    .lineLimit(1)
                 Text(user.str("email")).font(.app(size: 12)).foregroundColor(p.b500)
+                    .lineLimit(1)
                     .environment(\.layoutDirection, .leftToRight)
+                    .padding(.top, 2)
                 PhotosPicker(selection: $avatarPick, matching: .images) {
-                    Text(busy == "avatar" ? "جارٍ الرفع…" : user.str("avatar_url").isEmpty ? "أضف صورتك" : "تغيير الصورة")
-                        .font(.app(size: 12.5, weight: .semibold)).foregroundColor(p.b700)
-                        .padding(.horizontal, 14).padding(.vertical, 7)
+                    Text(busy == "avatar" ? "جارٍ الرفع..." : user.str("avatar_url").isEmpty ? "أضف صورتك" : "تغيير الصورة")
+                        .font(.app(size: 12, weight: .bold)).foregroundColor(p.b700)
+                        .padding(.horizontal, 14).padding(.vertical, 6)
                         .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                 }
                 .disabled(busy == "avatar")
+                .padding(.top, 10)
+                if user.str("avatar_url").isEmpty {
+                    Text("يرجى وضع صورتك الشخصية حتى نتعرّف على جنابكم.")
+                        .font(.app(size: 11)).foregroundColor(p.b600)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(p.sand50))
+                        .padding(.top, 8)
+                }
                 Text("تُفحص الصورة قبل قبولها: لتكن صورةً حقيقيّةً لوجهك ظاهراً واضحاً. ولا تُقبل رسمٌ ولا شعارٌ ولا منظرٌ ولا لقطةُ شاشة، ولا صورةٌ يخفى فيها الوجه أو يكون فيها أكثرُ من شخص.")
-                    .font(.app(size: 12.5, weight: .bold)).foregroundColor(p.errFg)
+                    .font(.app(size: 13.5, weight: .bold)).foregroundColor(p.errFg)
+                    .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(p.errBg))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.errFg.opacity(0.3), lineWidth: 1))
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.errBg))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xFCA5A5), lineWidth: 1))
+                    .padding(.top, 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Avatar(url: user.str("avatar_url"), size: 72)
         }
-        .padding(18)
+        .padding(20)
         .card()
     }
 
@@ -300,9 +316,13 @@ struct ProfileView: View {
 
     private var notifyLink: some View {
         Button { shell.go("/notifications") } label: {
-            HStack {
+            HStack(spacing: 12) {
+                Image(systemName: "bell")
+                    .font(.app(size: 18)).foregroundColor(p.b600)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("التنبيهات").font(.display(size: 15, weight: .bold)).foregroundColor(p.b800)
+                    Text("التنبيهات").font(.display(size: 14, weight: .bold)).foregroundColor(p.b700)
                     Text("تفعيل الإشعارات على جهازك، وما يصلك منها، ومواعيد تذكير الأوراد.")
                         .font(.app(size: 12)).foregroundColor(p.b500)
                         .fixedSize(horizontal: false, vertical: true)
@@ -320,21 +340,23 @@ struct ProfileView: View {
     private var fontCard: some View {
         let now = user.int("font_scale", 100)
         return VStack(alignment: .leading, spacing: 10) {
-            Text("حجم الخط").font(.display(size: 15, weight: .bold)).foregroundColor(p.b800)
+            Text("حجم الخط").font(.display(size: 14, weight: .bold)).foregroundColor(p.b700)
             Text("يُطبَّق على الموقع كلّه، ويُحفظ في حسابك فيتبعك على أجهزتك.")
-                .font(.app(size: 12)).foregroundColor(p.b500)
+                .font(.app(size: 11)).foregroundColor(p.b500)
             HStack(spacing: 8) {
-                ForEach([(90, "صغير", 13.0), (100, "عادي", 15.0), (115, "كبير", 17.0), (130, "كبير جداً", 19.0)], id: \.0) { v, label, size in
+                ForEach([(90, "صغير"), (100, "عادي"), (115, "كبير"), (130, "كبير جداً")], id: \.0) { v, label in
                     let on = now == v
+                    /* كالموقع: المختارُ بحافّةٍ خضراء وخلفيّةٍ فاتحة، و«أ» بقدر الخطّ */
                     Button { Task { await setFont(v) } } label: {
-                        VStack(spacing: 2) {
-                            Text("أ").font(.app(size: CGFloat(size), weight: .bold))
-                            Text(label).font(.app(size: 10.5))
+                        VStack(spacing: 4) {
+                            Text("أ").font(.display(size: 16 * CGFloat(v) / 100, weight: .bold))
+                            Text(label).font(.app(size: 11, weight: .semibold))
                         }
-                        .foregroundColor(on ? .white : p.b700)
+                        .foregroundColor(on ? p.b800 : p.b600)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.primary : p.b50))
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.b50 : Color.clear))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? p.b600 : p.b100, lineWidth: 1))
                     }
                     .buttonStyle(Pressable())
                 }
@@ -496,14 +518,21 @@ struct ProfileView: View {
         Binding(get: { user.str(k) }, set: { user[k] = $0 })
     }
 
+    /// كـ`.label` في الموقع: ١٢ عريضاً، والنجمةُ حمراء.
     private func label(_ t: String) -> some View {
-        Text(t).font(.app(size: 12)).foregroundColor(p.b500)
+        let required = t.hasSuffix(" *")
+        let name = required ? String(t.dropLast(2)) : t
+        return (Text(name).foregroundColor(p.b700) + Text(required ? " *" : "").foregroundColor(Color(hex: 0xEF4444)))
+            .font(.app(size: 12, weight: .semibold))
+            .padding(.bottom, 2)
     }
 
+    /// كـ`.input` في الموقع: أبيضُ بحافّةٍ خضراءَ فاتحة.
     private func boxed<V: View>(_ v: V) -> some View {
         v.font(.app(size: 14))
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
     }
 
     private func field(_ title: String, _ k: String, hint: String = "", keyboard: UIKeyboardType = .default, ltr: Bool = false) -> some View {

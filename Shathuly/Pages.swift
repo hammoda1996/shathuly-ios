@@ -137,16 +137,18 @@ struct WideButton: View {
 
     var body: some View {
         Button(action: tap) {
+            /* كـ`.btn-primary` و`.btn-ghost` في الموقع: زوايا ١٢ وخطٌّ ١٤ */
             HStack(spacing: 8) {
                 if busy { ProgressView().tint(secondary ? p.b600 : .white) }
-                Text(label).font(.app(size: 14.5, weight: .bold))
+                Text(label).font(.app(size: 14, weight: .semibold))
             }
             .foregroundColor(secondary ? (danger ? p.errFg : p.b700) : .white)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, 11)
             .background(
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: 12)
                     .fill(secondary ? (danger ? p.errBg : p.b50) : (danger ? p.errFg : p.primary))
+                    .shadow(color: secondary ? .clear : p.shadowTone.opacity(p.dark ? 0 : 0.12), radius: 6, x: 0, y: 3)
             )
         }
         .buttonStyle(Pressable())
@@ -340,5 +342,59 @@ struct TextToggle: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(on ? (onBg ?? p.b50) : Color.clear))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// شريطُ الأعلى كرأس الموقع (`AppShell`): الشعارُ في البداية، وفي الطرف الآخر البحثُ
+/// والتنبيهاتُ والوضعُ الليليّ وصورتُك والخروج — فلا يختفي الرأسُ بين صفحةٍ من الموقع
+/// وشاشةٍ أصليّة.
+struct TopBar: View {
+    @EnvironmentObject private var shell: Shell
+    @EnvironmentObject private var repo: Repo
+    @Environment(\.palette) private var p
+    @State private var askOut = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { shell.go("/dashboard") } label: {
+                Image("Logo").resizable().scaledToFit().frame(width: 36, height: 36)
+            }
+            .buttonStyle(Pressable())
+            .accessibilityLabel(Site.name)
+            Spacer(minLength: 8)
+            icon("magnifyingglass", "البحث", on: shell.path == "/search") { shell.go("/search") }
+            icon("bell", "التنبيهات", on: shell.path == "/notifications") { shell.go("/notifications") }
+            icon(shell.dark ? "sun.max" : "moon", "الوضع الليلي") { shell.toggleDark() }
+            Button { shell.go("/profile") } label: {
+                Avatar(url: repo.snap?.avatar ?? "", size: 34)
+            }
+            .buttonStyle(Pressable())
+            .accessibilityLabel("حسابي")
+            icon("rectangle.portrait.and.arrow.right", "تسجيل الخروج") { askOut = true }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 64)
+        .background(
+            p.surface.opacity(0.92)
+                .background(.ultraThinMaterial)
+                .ignoresSafeArea(edges: .top)
+        )
+        .overlay(alignment: .bottom) { Rectangle().fill(p.b100).frame(height: 1) }
+        .confirmationDialog("الخروج من الحساب؟", isPresented: $askOut, titleVisibility: .visible) {
+            Button("تسجيل الخروج", role: .destructive) { shell.signOut() }
+            Button("إلغاء", role: .cancel) {}
+        }
+    }
+
+    private func icon(_ symbol: String, _ label: String, on: Bool = false, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Image(systemName: symbol)
+                .font(.app(size: 18))
+                .foregroundColor(on ? p.b700 : p.b400)
+                .frame(width: 38, height: 38)
+                .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.b50 : Color.clear))
+        }
+        .buttonStyle(Pressable())
+        .accessibilityLabel(label)
     }
 }

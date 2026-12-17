@@ -127,6 +127,12 @@ struct RootView: View {
             Color("LaunchBg").ignoresSafeArea()
 
             VStack(spacing: 0) {
+                /* رأسُ الموقع فوق الشاشات الأصليّة (والمحادثةُ كذلك كالموقع) — وصفحاتُ الموقع لها
+                   رأسُها؛ ويُطوى مع لوحة المفاتيح لتتّسع الكتابة */
+                if native != nil && Site.isAppPage(shell.path) && !shell.immersive && !keyboard {
+                    TopBar()
+                        .environment(\.palette, Palette(dark: shell.dark))
+                }
                 ZStack {
                     WebContainer(webView: shell.webView)
                     switch native {

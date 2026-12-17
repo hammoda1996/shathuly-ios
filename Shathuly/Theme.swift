@@ -66,6 +66,7 @@ struct Palette {
     var b600: Color { c(0x2D664C, 0x7CC49E) }
     var b700: Color { c(0x25523E, 0xBEDECC) }
     var b800: Color { c(0x1F4233, 0xE8F3EC) }
+    var sand50: Color { c(0xFAF7F1, 0x1C231F) }
     var sand100: Color { c(0xF2ECE0, 0x28302B) }
     var sand300: Color { c(0xD4BF9B, 0x968870) }
     var gold500: Color { c(0xB7935A, 0xD6B780) }
@@ -75,6 +76,8 @@ struct Palette {
     var errBg: Color { c(0xFEF2F2, 0x3A2020) }
     var errFg: Color { c(0xB91C1C, 0xFCA5A5) }
     var shadow: Color { dark ? .clear : Color(hex: 0x1F4233, alpha: 0.08) }
+    /// لونُ ظلّ البطاقات (`--shadow` في الموقع).
+    var shadowTone: Color { Color(hex: 0x1F4233) }
 }
 
 private struct PaletteKey: EnvironmentKey {
@@ -95,18 +98,21 @@ struct CardSkin: ViewModifier {
     @Environment(\.palette) private var p
     var edge: Color? = nil
 
+    /// كـ`.card` في الموقع: زوايا ١٦، وحافّةٌ خضراءُ خفيفة، وظلٌّ ليّنٌ مزدوج (`shadow-soft`).
+    /// ويُقصّ المحتوى قبل الخلفيّة — فقد كان القصُّ بعدها يمحو الظلّ.
     func body(content: Content) -> some View {
         content
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(p.surface)
-                    .shadow(color: p.shadow, radius: 6, x: 0, y: 2)
+                    .shadow(color: p.shadowTone.opacity(p.dark ? 0 : 0.09), radius: 1.5, x: 0, y: 1)
+                    .shadow(color: p.shadowTone.opacity(p.dark ? 0 : 0.12), radius: 7, x: 0, y: 3)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(edge ?? .clear, lineWidth: 1)
+                    .stroke(edge ?? p.b100.opacity(0.7), lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -119,15 +125,16 @@ struct Chip: View {
     @Environment(\.palette) private var p
     let text: String
     var color: Color? = nil
-    var size: CGFloat = 11
+    var size: CGFloat = 12
 
+    /// كـ`.chip` في الموقع: ١٢ بوزنٍ متوسّط، وبحشوةٍ أوسع قليلاً.
     var body: some View {
         Text(text)
-            .font(.app(size: size, weight: .semibold))
-            .foregroundColor(color ?? p.b600)
+            .font(.app(size: size, weight: .medium))
+            .foregroundColor(color ?? p.b700)
             .lineLimit(1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
             .background(Capsule().fill(p.b50))
     }
 }

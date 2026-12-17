@@ -34,10 +34,10 @@ struct RulesView: View {
             } else if blocks.isEmpty {
                 EmptyCard(text: "لم تُكتب القوانين بعد.")
             } else {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 16) {
                     ForEach(blocks) { b in block(b) }
                 }
-                .padding(18)
+                .padding(24)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
                 if !updatedAt.isEmpty {
@@ -54,23 +54,26 @@ struct RulesView: View {
     private func block(_ b: RuleBlock) -> some View {
         switch b.kind {
         case "head":
-            Text(b.text).font(.display(size: 16, weight: .bold)).foregroundColor(p.b800)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
-        case "list":
+            /* كالموقع: عنوانٌ صغيرٌ تحته خطٌّ خفيف */
             VStack(alignment: .leading, spacing: 6) {
+                Text(b.text).font(.display(size: 14, weight: .bold)).foregroundColor(p.b700)
+                    .fixedSize(horizontal: false, vertical: true)
+                Rectangle().fill(p.b50).frame(height: 1)
+            }
+        case "list":
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(b.items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Circle().fill(p.gold500).frame(width: 6, height: 6).padding(.top, 8)
-                        Text(item).font(.app(size: 14.5)).foregroundColor(p.b700)
-                            .lineSpacing(4)
+                    HStack(alignment: .top, spacing: 10) {
+                        Circle().fill(p.gold500).frame(width: 6, height: 6).padding(.top, 9)
+                        Text(item).font(.app(size: 14)).foregroundColor(p.b700)
+                            .lineSpacing(10)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         default:
-            Text(b.text).font(.app(size: 14.5)).foregroundColor(p.b700)
-                .lineSpacing(5)
+            Text(b.text).font(.app(size: 14)).foregroundColor(p.b700)
+                .lineSpacing(10)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

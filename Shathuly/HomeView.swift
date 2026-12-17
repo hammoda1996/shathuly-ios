@@ -469,9 +469,11 @@ struct PrayersCard: View {
 
     private func sky(night: Bool) -> some View {
         LinearGradient(
+            /* ألوانُ سماء الموقع (`SkyBack`): ليلٌ أخضرُ داكن، ونهارٌ رمليٌّ يذوب في البياض */
             colors: night
-                ? [Color(hex: 0x0F2A2E), Color(hex: 0x1D3B4F)]
-                : (p.dark ? [Color(hex: 0x1A221E), Color(hex: 0x1F2B25)] : [Color(hex: 0xEAF4F8), Color(hex: 0xFFFFFF)]),
+                ? [Color(hex: 0x0E2B26), Color(hex: 0x17453C)]
+                : (p.dark ? [Color(hex: 0x1A221E), Color(hex: 0x1F2B25)]
+                          : [p.sand100.opacity(0.8), p.sand50.opacity(0.4), p.surface]),
             startPoint: .top, endPoint: .bottom
         )
     }

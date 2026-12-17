@@ -172,6 +172,8 @@ struct Snapshot {
     let hizbHadith: String
     let hizbSource: String
     let userName: String
+    /// صورةُ العضو — لشريط الأعلى كالموقع.
+    var avatar: String = ""
     let role: String
     let tz: String
     let place: String
@@ -258,6 +260,7 @@ struct Snapshot {
             hizbHadith: site.str("hizb_hadith"),
             hizbSource: site.str("hizb_hadith_source"),
             userName: user.str("full_name"),
+            avatar: user.str("avatar_url"),
             role: user.str("role").isEmpty ? "member" : user.str("role"),
             tz: user.str("timezone"),
             place: o.str("place"),

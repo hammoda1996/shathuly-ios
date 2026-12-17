@@ -166,6 +166,15 @@ final class Shell: NSObject, ObservableObject {
         }
     }
 
+    /// زرُّ الوضع الليليّ في شريط الأعلى — كزرّ الموقع: يُحفظ في الموقع نفسِه (`theme`)
+    /// فتتبعه صفحاتُه، وتتلوّن الشاشاتُ الأصليّةُ معه.
+    func toggleDark() {
+        dark.toggle()
+        let next = dark ? "dark" : "light"
+        let js = "(function(){var d=\(dark ? "true" : "false");document.documentElement.classList.toggle('dark',d);try{localStorage.setItem('theme','\(next)')}catch(e){}})()"
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     /// بعد حذف الحساب — الجلسةُ مُحيت في الخادم، فتُفتح الصفحةُ الأولى.
     func afterDelete() {
         load("/")

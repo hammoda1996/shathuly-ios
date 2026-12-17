@@ -28,92 +28,156 @@ struct KhalwaView: View {
     @State private var note = ""
     @State private var noteOk = false
 
+    @EnvironmentObject private var shell: Shell
+    @State private var done = false
+
+    /// يُرسل من ليس من أهل الخلوة، والبابُ مفتوح، ولا طلبَ له ينتظر — كالموقع.
+    private var canSend: Bool { !isKhalwa && open && status != "pending" && !done }
+
     var body: some View {
         SubPage(title: "التجهيز للخلوة", refresh: { await load() }) {
             if !loaded {
                 EmptyCard(text: error.isEmpty ? "جارٍ الجلب…" : error)
-            } else if isKhalwa {
-                EmptyCard(text: "أنت من أهل الخلوة، ولا حاجة لطلب جديد.")
             } else {
-                Panel(title: "طلب دخول الخلوة") {
-                    Text("بارك الله فيك. هذه الصفحة للتذكير بما يُستعدّ به.\nأجب عمّا يلي بصدق وتأنٍّ، ثم أرسل طلبك إلى الشيخ، وانتظر جوابه.")
-                        .font(.app(size: 13.5)).foregroundColor(p.b700)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !status.isEmpty { statusCard }
-                if status == "pending" {
-                    EmptyCard(text: "طلبك قيد النظر عند الإشراف — ستصلك إجابته بإذن الله.")
-                } else if !open {
-                    EmptyCard(text: "طلبات الخلوة متوقفة الآن.")
-                } else if questions.isEmpty {
+                headCard
+                if questions.isEmpty {
                     EmptyCard(text: "لم يضع الإشراف أسئلة التجهيز بعد.")
                 } else {
                     ForEach(Array(questions.enumerated()), id: \.element.id) { i, q in
                         question(i + 1, q)
                     }
-                    FormNote(text: note, ok: noteOk)
-                    WideButton(label: busy ? "جارٍ الإرسال…" : "إرسال طلب الخلوة إلى الشيخ", busy: busy) {
-                        Task { await send() }
+                    if !note.isEmpty && !noteOk {
+                        Text(note).font(.app(size: 12)).foregroundColor(Color(hex: 0xB91C1C))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0xFEF2F2)))
+                    }
+                    if canSend {
+                        WideButton(label: busy ? "جارٍ الإرسال..." : "إرسال طلب الخلوة إلى الشيخ", busy: busy) {
+                            Task { await send() }
+                        }
+                    } else if isKhalwa || status == "pending" {
+                        Text(isKhalwa ? "أنت من أهل الخلوة، ولا حاجة لطلب جديد." : "طلبك قيد النظر عند الإشراف — ستصلك إجابته بإذن الله.")
+                            .font(.app(size: 12)).foregroundColor(p.b500)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(16)
+                            .card()
                     }
                 }
+                Button { shell.go("/dashboard") } label: {
+                    Text("العودة إلى الرئيسية").font(.app(size: 12)).foregroundColor(p.b500)
+                        .underline().frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
             }
         }
         .task { await load() }
     }
 
-    private var statusCard: some View {
-        let (label, color): (String, Color) = {
-            switch status {
-            case "approved": return ("مقبول", p.b600)
-            case "rejected": return ("لم يُقبل بعد", p.errFg)
-            default: return ("قيد النظر", p.gold600)
-            }
-        }()
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("طلبك الأخير").font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
-                Spacer()
-                Text(label).font(.app(size: 12, weight: .bold)).foregroundColor(color)
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Capsule().fill(color.opacity(0.12)))
-            }
-            if !sentAt.isEmpty {
-                Text("أُرسل في \(Clock.pretty(String(sentAt.prefix(10))))")
-                    .font(.app(size: 11.5)).foregroundColor(p.b500)
-            }
-            if !reqNote.isEmpty {
-                Text("جواب الإشراف: \(reqNote)").font(.app(size: 13)).foregroundColor(p.b800)
+    /// بطاقةُ الرأس كالموقع: شريطٌ أخضر، ثمّ حالُ الطلب، ثمّ «متوقّفة» أو «وصل طلبك».
+    private var headCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(isKhalwa ? "أنت من أهل الخلوة" : "طلب دخول الخلوة")
+                    .font(.display(size: 18, weight: .bold)).foregroundColor(.white)
+                Text(isKhalwa ? "بارك الله فيك. هذه الصفحة للتذكير بما يُستعدّ به."
+                              : "أجب عمّا يلي بصدق وتأنٍّ، ثم أرسل طلبك إلى الشيخ، وانتظر جوابه.")
+                    .font(.app(size: 12)).foregroundColor(.white.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(p.primary)
+            if !status.isEmpty { statusRow }
+            if !open && !isKhalwa {
+                strip("طلبات الخلوة متوقفة الآن — يُفتح البابُ بإذن الله حين يحين موعدها.", p.sand100.opacity(0.7))
+            }
+            if done {
+                strip("وصل طلبك إلى الشيخ، وسيصلك إشعار بجوابه بإذن الله.", p.b50.opacity(0.6))
+            }
         }
-        .padding(14)
         .card()
     }
 
+    private func strip(_ text: String, _ bg: Color) -> some View {
+        Text(text).font(.app(size: 14)).foregroundColor(p.b700)
+            .lineSpacing(4)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(bg)
+            .overlay(alignment: .bottom) { Rectangle().fill(p.b50).frame(height: 1) }
+    }
+
+    private var statusRow: some View {
+        let (label, fg, bg): (String, Color, Color) = {
+            switch status {
+            case "approved": return ("مقبول", Color(hex: 0x047857), Color(hex: 0xD1FAE5))
+            case "rejected": return ("لم يُقبل بعد", Color(hex: 0xB91C1C), Color(hex: 0xFEE2E2))
+            default: return ("قيد النظر", p.gold600, p.gold500.opacity(0.15))
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(label).font(.app(size: 12, weight: .medium)).foregroundColor(fg)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(bg))
+                if !sentAt.isEmpty {
+                    Text("أُرسل في \(Clock.pretty(String(sentAt.prefix(10))))")
+                        .font(.app(size: 11)).foregroundColor(p.b400)
+                }
+            }
+            if !reqNote.isEmpty {
+                (Text("جواب الإشراف: ").bold() + Text(reqNote))
+                    .font(.app(size: 12)).foregroundColor(p.b700)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.b50.opacity(0.7)))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(p.b50).frame(height: 1) }
+    }
+
     private func question(_ n: Int, _ q: KhalwaQ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("\(n). \(q.question)\(q.required ? " *" : "")")
-                .font(.app(size: 14, weight: .bold)).foregroundColor(p.b800)
+        VStack(alignment: .leading, spacing: 0) {
+            (Text("\(n). \(q.question)").foregroundColor(p.b800)
+                + Text(q.required ? " *" : "").foregroundColor(Color(hex: 0xEF4444)))
+                .font(.display(size: 14, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
             if !q.hint.isEmpty {
-                Text(q.hint).font(.app(size: 12)).foregroundColor(p.b500)
+                Text(q.hint).font(.app(size: 11)).foregroundColor(p.b500)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
             }
             if q.choice {
-                ForEach(q.options, id: \.self) { o in
-                    let on = answers[q.id] == o
-                    Button { answers[q.id] = o } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                                .foregroundColor(on ? p.primary : p.b300)
-                            Text(o).font(.app(size: 13.5)).foregroundColor(p.b800)
-                            Spacer(minLength: 0)
+                VStack(spacing: 6) {
+                    ForEach(q.options, id: \.self) { o in
+                        let on = answers[q.id] == o
+                        /* كالموقع: خيارٌ في صفٍّ بحافّة، والمختارُ بحافّةٍ خضراءَ وخلفيّةٍ خفيفة */
+                        Button { answers[q.id] = o } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: on ? "largecircle.fill.circle" : "circle")
+                                    .font(.app(size: 16))
+                                    .foregroundColor(on ? p.b600 : p.b300)
+                                Text(o).font(.app(size: 14, weight: on ? .semibold : .regular))
+                                    .foregroundColor(on ? p.b800 : p.b700)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.primary.opacity(0.1) : Color.clear))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? p.primary : p.b100, lineWidth: 1))
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 6)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .disabled(!canSend)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.top, 12)
             } else {
                 TextField("اكتب جوابك هنا...", text: Binding(
                     get: { answers[q.id] ?? "" },
@@ -121,11 +185,14 @@ struct KhalwaView: View {
                 ), axis: .vertical)
                 .lineLimit(3...8)
                 .font(.app(size: 14))
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                .disabled(!canSend)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
+                .padding(.top, 12)
             }
         }
-        .padding(14)
+        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
     }
@@ -172,8 +239,9 @@ struct KhalwaView: View {
         let list: [[String: Any]] = questions.map { ["question_id": $0.id, "answer": answers[$0.id] ?? ""] }
         do {
             _ = try await Net.send("POST", "/api/khalwa", ["answers": list])
-            note = "وصل طلبك إلى الشيخ، وسيصلك إشعار بجوابه بإذن الله."
+            note = ""
             noteOk = true
+            done = true
             await load()
         } catch {
             note = Net.message(error)

@@ -23,23 +23,25 @@ struct SearchView: View {
 
     var body: some View {
         SubPage(title: "البحث") {
+            /* كالموقع: حقلٌ كـ`.input`، وتحته شرحُ البحث سطراً لا بطاقة */
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(p.b400)
-                TextField("ابحث في المجالس والمكتبة والأعضاء", text: $q)
-                    .font(.app(size: 15))
+                TextField("ابحث في المجالس والمكتبة والأعضاء...", text: $q)
+                    .font(.app(size: 14))
                     .submitLabel(.search)
                     .focused($focused)
                 if !q.isEmpty {
                     Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(p.b300) }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.b100, lineWidth: 1))
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
 
             let needle = q.trimmingCharacters(in: .whitespaces)
             if needle.count < 2 {
-                EmptyCard(text: "اكتب حرفين أو أكثر.")
+                Text("اكتب حرفين فأكثر. والبحث لا يفرّق بين الهمزات ولا بين التاء المربوطة والهاء، فاكتب كما تشاء.")
+                    .font(.app(size: 12)).foregroundColor(p.b400)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if !error.isEmpty {
                 EmptyCard(text: error)
             } else if searching && hits.isEmpty {

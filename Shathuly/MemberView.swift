@@ -131,7 +131,7 @@ struct MemberView: View {
                 ZStack(alignment: .bottomLeading) {
                     Button {
                         if let u = absURL(m.avatar) { shown = Shown(url: u) }
-                    } label: { Avatar(url: m.avatar, size: 64) }
+                    } label: { Avatar(url: m.avatar, size: 72) }
                     .buttonStyle(Pressable())
                     if m.online {
                         Circle().fill(Color(hex: 0x10B981))
@@ -142,7 +142,7 @@ struct MemberView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(m.name.isEmpty ? "عضو" : m.name)
-                            .font(.display(size: 19, weight: .bold)).foregroundColor(p.b800)
+                            .font(.display(size: 18, weight: .bold)).foregroundColor(p.b800)
                         let badge = !m.title.isEmpty ? m.title : m.isAdmin ? "مشرف" : m.roomsOfficer ? "مسؤول المذاكرات" : ""
                         if !badge.isEmpty { GoldChip(text: badge) }
                     }
@@ -159,31 +159,40 @@ struct MemberView: View {
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 14).fill(p.b50))
             }
-            if !isMe {
-                if !blocked {
-                    WideButton(label: "مراسلة العضو", busy: busy == "dm") { Task { await openChat(m) } }
-                }
-                if !m.waURL.isEmpty, let u = URL(string: m.waURL) {
-                    Button { openURL(u) } label: {
-                        Label("محادثة واتساب", systemImage: "phone.circle")
-                            .font(.app(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x059669))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if canCommitment {
-                    WideButton(label: "التزامه بالأوراد ›", secondary: true) {
-                        shell.go("/commitment?user=\(m.id)")
+            /* كالموقع: الروابطُ أوّلاً، ثمّ «مراسلة العضو» و«التزامه بالأوراد»، ثمّ زرُّ الواتساب */
+            if !m.links.isEmpty {
+                Flow(spacing: 8, lineSpacing: 8) {
+                    ForEach(m.links) { l in
+                        Button { if let u = URL(string: l.url) { openURL(u) } } label: {
+                            Text(l.label)
+                                .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b700)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                        }
+                        .buttonStyle(Pressable())
                     }
                 }
             }
-            if !m.links.isEmpty {
-                Flow(spacing: 6, lineSpacing: 6) {
-                    ForEach(m.links) { l in
-                        Button { if let u = URL(string: l.url) { openURL(u) } } label: {
-                            FilterChip(label: l.label, on: false, icon: "arrow.up.left")
-                        }
+            if !isMe {
+                if !blocked {
+                    WideButton(label: busy == "dm" ? "..." : "مراسلة العضو", busy: busy == "dm") { Task { await openChat(m) } }
+                }
+                if canCommitment {
+                    WideButton(label: "التزامه بالأوراد", secondary: true) {
+                        shell.go("/commitment?user=\(m.id)")
                     }
+                }
+                if !m.waURL.isEmpty, let u = URL(string: m.waURL) {
+                    Button { openURL(u) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "phone.bubble.left.fill").font(.app(size: 14))
+                            Text("محادثة واتساب").font(.app(size: 14, weight: .semibold))
+                        }
+                        .foregroundColor(Color(hex: 0x128C7E))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x25D366, alpha: 0.12)))
+                    }
+                    .buttonStyle(Pressable())
                 }
             }
         }
@@ -193,16 +202,18 @@ struct MemberView: View {
 
     /// سطرُ «اسمٌ … قيمة» في جدول البيانات — والخالي «—» كالموقع.
     private func tableRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(label).font(.app(size: 12.5, weight: .bold)).foregroundColor(p.b700)
-            Spacer(minLength: 8)
+        /* كالموقع: الاسمُ في عمودٍ ثابتٍ (١٢٨) والقيمةُ بعده مباشرةً — لا في الطرف الآخر */
+        HStack(alignment: .top, spacing: 16) {
+            Text(label).font(.app(size: 12, weight: .semibold)).foregroundColor(p.b500)
+                .frame(width: 128, alignment: .leading)
             Text(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : value)
-                .font(.app(size: 13.5)).foregroundColor(p.b800)
-                .multilineTextAlignment(.trailing)
+                .font(.app(size: 14)).foregroundColor(p.b800)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
     private func table(_ rows: [(String, String)]) -> some View {
@@ -251,17 +262,17 @@ struct MemberView: View {
                         }
                     }
                 }
-                .padding(.vertical, 10)
+                .padding(.horizontal, 16).padding(.vertical, 12)
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 8)
+        .padding(4)
         .card()
     }
 
     private func adminPart(_ m: MemberProfile) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("بيانات خاصة بالإشراف").font(.display(size: 14.5, weight: .bold)).foregroundColor(p.b700)
-                .padding(.top, 10)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("بيانات خاصة بالإشراف").font(.display(size: 14, weight: .bold)).foregroundColor(p.gold600)
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 4)
             table([
                 ("البريد الإلكتروني", m.email),
                 ("الهاتف", m.phone),
@@ -274,7 +285,7 @@ struct MemberView: View {
                 ("قَبِل طلبَ انضمامه", m.approvedBy),
             ])
         }
-        .padding(.horizontal, 18).padding(.vertical, 8)
+        .padding(4)
         .card()
     }
 
