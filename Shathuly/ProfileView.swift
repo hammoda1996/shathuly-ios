@@ -510,6 +510,8 @@ struct ProfileView: View {
     private func setFont(_ v: Int) async {
         user["font_scale"] = v
         _ = try? await Net.send("POST", "/api/me/font", ["scale": v])
+        /* يُقرأ الحجمُ الجديد فيكبر به التطبيقُ كلُّه في الحال — كما يكبر الموقع */
+        await repo.refresh()
     }
 
     // MARK: - حقول

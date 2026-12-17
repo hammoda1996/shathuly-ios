@@ -174,6 +174,8 @@ struct Snapshot {
     let userName: String
     /// صورةُ العضو — لشريط الأعلى كالموقع.
     var avatar: String = ""
+    /// «حجم الخط» المحفوظ في حسابه (٩٠–١٣٠).
+    var fontScale: Int = 100
     let role: String
     let tz: String
     let place: String
@@ -261,6 +263,7 @@ struct Snapshot {
             hizbSource: site.str("hizb_hadith_source"),
             userName: user.str("full_name"),
             avatar: user.str("avatar_url"),
+            fontScale: min(130, max(90, user.int("font_scale", 100))),
             role: user.str("role").isEmpty ? "member" : user.str("role"),
             tz: user.str("timezone"),
             place: o.str("place"),

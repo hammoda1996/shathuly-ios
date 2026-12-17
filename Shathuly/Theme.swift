@@ -16,6 +16,9 @@ extension Color {
 /// والملفّاتُ في `Fonts/` (من تطبيق أندرويد، برخصة OFL معها)، مسجّلةٌ في `UIAppFonts`.
 /// وبقياسٍ ثابتٍ كـ`.system(size:)` — فلا تكبر الصفحاتُ مع خطّ الجهاز فيختلّ تخطيطها.
 enum Typeface {
+    /// «حجم الخط» من «حسابي» (`font_scale`: ٩٠–١٣٠) — يكبر به كلُّ نصٍّ في التطبيق كما يكبر الموقع.
+    static var scale: CGFloat = 1
+
     static func body(_ w: Font.Weight) -> String {
         switch w {
         case .medium: return "Tajawal-Medium"
@@ -55,7 +58,7 @@ enum Mushaf {
         func flush() {
             guard !run.isEmpty else { return }
             var a = AttributedString(run)
-            let f: Font = mushaf ? Font.custom(hafs, fixedSize: size * 1.12) : Font.app(size: size)
+            let f: Font = mushaf ? Font.custom(hafs, fixedSize: size * 1.12 * Typeface.scale) : Font.app(size: size)
             a.font = f
             out.append(a)
             run = ""
@@ -88,7 +91,7 @@ final class MushafCache {
             .map { para in
                 if quran {
                     var a = AttributedString(para)
-                    let f: Font = Font.custom(Mushaf.amiri, fixedSize: size)
+                    let f: Font = Font.custom(Mushaf.amiri, fixedSize: size * Typeface.scale)
                     a.font = f
                     return a
                 }
@@ -102,12 +105,12 @@ final class MushafCache {
 extension Font {
     /// نصُّ الموقع (Tajawal).
     static func app(size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .custom(Typeface.body(weight), fixedSize: size)
+        .custom(Typeface.body(weight), fixedSize: size * Typeface.scale)
     }
 
     /// عنوانٌ كـ`font-display` في الموقع (Noto Kufi Arabic).
     static func display(size: CGFloat, weight: Font.Weight = .bold) -> Font {
-        .custom(Typeface.display(weight), fixedSize: size)
+        .custom(Typeface.display(weight), fixedSize: size * Typeface.scale)
     }
 }
 

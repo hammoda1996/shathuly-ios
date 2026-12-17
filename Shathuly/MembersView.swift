@@ -24,7 +24,7 @@ struct MemberRow: Identifiable, Hashable {
     var place: String { [city, country].filter { !$0.isEmpty }.joined(separator: "، ") }
 
     /// ما يُبحث فيه.
-    var haystack: String { [name, city, country, nationality, occupation, specialty, studyLevel, halaqa].joined(separator: " ") }
+    var haystack: String { [name, title, city, country, nationality, occupation, specialty, studyLevel, halaqa].joined(separator: " ") }
 
     /// كم يوماً غاب — و‎-1‎ لمن لم يدخل بعد (كـ`daysAway` في الموقع).
     var daysAway: Int {

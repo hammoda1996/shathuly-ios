@@ -192,6 +192,8 @@ struct RootView: View {
             }
             /* صفحةُ الموقع تتدبّر لوحةَ المفاتيح بنفسها، والشاشاتُ الأصليّةُ ترتفع فوقها */
             .ignoresSafeArea(native == nil ? .keyboard : [])
+            /* «حجم الخط»: تُرسم الشاشاتُ من جديد بالحجم المختار (والصفحةُ نفسُها في الذاكرة) */
+            .id(repo.snap?.fontScale ?? 100)
             .animation(.easeOut(duration: 0.18), value: showBar)
 
             if shell.firstLoad && native == nil {

@@ -396,7 +396,7 @@ struct BookView: View {
                         if item.quranSura > 0 { suraNav(item) }
                     } else if let item {
                         bandCard(item)
-                        if item.kind == "audio" && !item.textBody.isEmpty { reader(item.textTitle, item.textBody) }
+                        if item.kind == "audio" && !item.textBody.isEmpty { reader(item.textTitle, item.textBody, id: item.id) }
                         if !item.description.isEmpty {
                             Panel(title: "نبذة") {
                                 Text(item.description).font(.app(size: 13.5)).foregroundColor(p.b700)
@@ -405,7 +405,7 @@ struct BookView: View {
                             }
                         }
                         if item.canManage {
-                            PillButton(label: "تعديل المادّة") { shell.goWeb("/library") }
+                            PillButton(label: "تعديل المادّة") { shell.goWeb("/library/\(item.id)") }
                         }
                         Button { shell.go("/library") } label: {
                             Text("كل مواد المكتبة").font(.app(size: 12.5, weight: .semibold)).foregroundColor(p.b600)
@@ -502,7 +502,9 @@ struct BookView: View {
     private func player(_ item: BookItem) -> some View {
         let mine = audio.itemId == item.id
         return VStack(spacing: 12) {
-            Slider(value: Binding(get: { mine ? audio.current : Double(item.seconds) }, set: { if mine { audio.seek($0) } }),
+            /* قبل التشغيل: الشريطُ فارغٌ لا ممتلئ (الموضعُ المحفوظُ يُستأنف منه عند «تشغيل») */
+            Slider(value: Binding(get: { mine ? min(audio.current, max(audio.duration, 1)) : 0 },
+                                  set: { if mine { audio.seek($0) } }),
                    in: 0...max(mine ? audio.duration : 1, 1))
                 .tint(p.primary)
                 .environment(\.layoutDirection, .leftToRight)
@@ -534,8 +536,8 @@ struct BookView: View {
                 Text("السرعة").font(.app(size: 11.5)).foregroundColor(p.b500)
                 Spacer(minLength: 0)
                 ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
-                    let on = abs(Double(audio.rate) - r) < 0.01
-                    Button { audio.setRate(Float(r)) } label: {
+                    let on = mine ? abs(Double(audio.rate) - r) < 0.01 : r == 1.0
+                    Button { if mine { audio.setRate(Float(r)) } } label: {
                         Text("×" + String(format: "%g", r))
                             .font(.app(size: 11.5, weight: .semibold))
                             .foregroundColor(on ? .white : p.b700)
@@ -610,7 +612,7 @@ struct BookView: View {
         .padding(.horizontal, 4)
     }
 
-    private func reader(_ title: String, _ text: String) -> some View {
+    private func reader(_ title: String, _ text: String, id: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 if !title.isEmpty { Text(title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b700) }
@@ -620,7 +622,7 @@ struct BookView: View {
             }
             .foregroundColor(p.b600)
             /* النصُّ مع تسجيله: الصفحةُ تُعاد مع كلّ نصف ثانيةٍ من التشغيل — فيُبنى مرّةً ويُحفظ */
-            let paras = readerCache.paragraphs(text, id: "reader-" + title, size: textSize, quran: false)
+            let paras = readerCache.paragraphs(text, id: id, size: textSize, quran: false)
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(Array(paras.enumerated()), id: \.offset) { _, para in
                     Text(para)

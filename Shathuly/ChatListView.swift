@@ -148,11 +148,21 @@ struct ChatListView: View {
 
     private var segmented: some View {
         HStack(spacing: 4) {
+            /* وعددُ ما لم يُقرأ وطلباتُ الانضمام المنتظرة بجانب كلٍّ منهما */
+            let counts = [(repo.conversations ?? []).reduce(0) { $0 + $1.unread },
+                          (repo.rooms ?? []).reduce(0) { $0 + $1.pendingCount }]
             ForEach(Array(["محادثاتي", "الغرف"].enumerated()), id: \.offset) { i, label in
                 Button { tab = i } label: {
-                    Text(label)
-                        .font(.app(size: 14, weight: .semibold))
-                        .foregroundColor(tab == i ? p.b700 : p.b500)
+                    HStack(spacing: 6) {
+                        Text(label)
+                            .font(.app(size: 14, weight: .semibold))
+                            .foregroundColor(tab == i ? p.b700 : p.b500)
+                        if counts[i] > 0 {
+                            Text("\(counts[i])").font(.app(size: 10, weight: .bold)).foregroundColor(.white)
+                                .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18)
+                                .background(Capsule().fill(i == 0 ? p.primary : p.gold600))
+                        }
+                    }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(

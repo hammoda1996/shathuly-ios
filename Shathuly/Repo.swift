@@ -84,7 +84,9 @@ enum Api {
 /// حالُ الشاشتين الأصليّتين — كـ`Repo.kt`: يُقرأ من الجهاز أوّلاً ثمّ يُحدَّث من الشبكة.
 @MainActor
 final class Repo: ObservableObject {
-    @Published private(set) var snap: Snapshot?
+    @Published private(set) var snap: Snapshot? {
+        didSet { Typeface.scale = CGFloat(snap?.fontScale ?? 100) / 100 }
+    }
     @Published private(set) var home: HomeData?
     @Published private(set) var refreshing = false
     @Published private(set) var lastError = ""
