@@ -9,18 +9,30 @@ struct PageHeader: View {
     @Environment(\.palette) private var p
     let title: String
     var trailing: AnyView? = nil
+    /// صفحةٌ بلا عنوان (العضوُ والمادّة) رجوعُها رابطٌ نصّيٌّ كالموقع: «← رجوع» و«← المكتبة».
+    var backLabel: String = "رجوع"
 
     var body: some View {
         HStack(spacing: 10) {
-            Button { shell.back() } label: {
-                Image(systemName: "chevron.right")
-                    .font(.app(size: 17, weight: .semibold))
-                    .foregroundColor(p.b500)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(p.b50))
+            if title.isEmpty {
+                Button { shell.back() } label: {
+                    Text("← " + backLabel)
+                        .font(.app(size: 12, weight: .semibold))
+                        .foregroundColor(p.b500)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(Pressable())
+            } else {
+                Button { shell.back() } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.app(size: 17, weight: .semibold))
+                        .foregroundColor(p.b500)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(p.b50))
+                }
+                .buttonStyle(Pressable())
+                .accessibilityLabel("رجوع")
             }
-            .buttonStyle(Pressable())
-            .accessibilityLabel("رجوع")
             Text(title)
                 .font(.display(size: 20, weight: .bold))
                 .foregroundColor(p.b800)
@@ -36,12 +48,13 @@ struct SubPage<Content: View>: View {
     @Environment(\.palette) private var p
     let title: String
     var trailing: AnyView? = nil
+    var backLabel: String = "رجوع"
     var refresh: (() async -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: title, trailing: trailing)
+            PageHeader(title: title, trailing: trailing, backLabel: backLabel)
                 .padding(.horizontal, 14)
                 .padding(.top, 10)
                 .padding(.bottom, 8)

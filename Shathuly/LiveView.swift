@@ -367,7 +367,8 @@ struct GuestLinkCard: View {
     private var url: String { key.map { Site.origin + "/listen?k=" + $0 } ?? "" }
 
     var body: some View {
-        Group {
+        /* حاويةٌ تبقى ولو خلت — فـ`Group` الخالي لا يُشغّل `.task` فلا يُجلب شيءٌ أبداً */
+        VStack(spacing: 0) {
             if loaded {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 12) {

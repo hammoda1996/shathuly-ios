@@ -47,6 +47,8 @@
 		<string>NotoKufiArabic-Regular.ttf</string>
 		<string>NotoKufiArabic-SemiBold.ttf</string>
 		<string>NotoKufiArabic-Bold.ttf</string>
+		<string>uthmanic_hafs_v22.ttf</string>
+		<string>amiri-quran.ttf</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

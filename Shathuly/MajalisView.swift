@@ -472,7 +472,8 @@ struct MajalisRemind: View {
     @State private var error = ""
 
     var body: some View {
-        Group {
+        /* حاويةٌ تبقى ولو خلت — فـ`Group` الخالي لا يُشغّل `.task` فلا يُجلب شيءٌ أبداً */
+        VStack(spacing: 0) {
             if loaded && (always || !cityId.isEmpty) {
                 /* سطرٌ واحدٌ صغير (بطلب صاحب الملتقى): مفتاحُه، ووقتُه قائمةٌ منسدلة */
                 VStack(alignment: .leading, spacing: 4) {

@@ -386,6 +386,7 @@ struct BookView: View {
             } else {
                 SubPage(title: "",
                         trailing: item.map { AnyView($0.kind == "text" ? AnyView(fontButtons) : AnyView(tools($0))) },
+                        backLabel: "المكتبة",
                         refresh: { await load() }) {
                     if let item, item.kind == "text" {
                         /* النصّ كقارئ الموقع: عنوانٌ كبيرٌ ومؤلّفُه وخطٌّ فاصل، ثمّ النصّ، ثمّ «❊» */
@@ -591,14 +592,19 @@ struct BookView: View {
             ForEach(Array(item.body.components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, para in
                 let t = para.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty {
-                    Text(t)
-                        .font(.app(size: textSize))
-                        .foregroundColor(p.b800)
-                        .lineSpacing(textSize * 0.85)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.bottom, 16)
+                    /* كالموقع: النصوصُ بخطّ المصحف، والسورُ بخطّ «أميري قرآن» (خطّ قارئ القرآن فيه) */
+                    Group {
+                        if item.quranSura > 0 {
+                            Text(t).font(.custom(Mushaf.amiri, fixedSize: textSize))
+                        } else {
+                            Text(Mushaf.text(t, size: textSize)).lineSpacing(textSize * 0.1)
+                        }
+                    }
+                    .foregroundColor(p.b800)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 16)
                 }
             }
             Text("❊").font(.app(size: textSize * 0.8)).foregroundColor(p.b300)
@@ -617,10 +623,9 @@ struct BookView: View {
                 Button { textSize = min(34, textSize + 2) } label: { Text("أ+").font(.app(size: 16, weight: .bold)) }
             }
             .foregroundColor(p.b600)
-            Text(text)
-                .font(.app(size: textSize))
+            Text(Mushaf.text(text, size: textSize))
                 .foregroundColor(p.b800)
-                .lineSpacing(textSize * 0.55)
+                .lineSpacing(textSize * 0.1)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)

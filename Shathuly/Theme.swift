@@ -34,6 +34,45 @@ enum Typeface {
     }
 }
 
+/// خطُّ المصحف لنصوص القراءة كقارئ الموقع («Wird Mushaf»): حروفُ العربيّة وحركاتُها بخطّ مجمع
+/// الملك فهد (حفص، كما وزّعه المجمعُ بلا تغيير — ورخصتُه في `Fonts/`)، وما سواها بخطّ الموقع:
+/// فذلك الخطُّ يرسم الأرقامَ علاماتِ آياتٍ والفواصلَ زخارف. ويُكبَّر ١١٢٪ كـ`size-adjust` في الموقع.
+enum Mushaf {
+    static let hafs = "kfgqpchafsuthmanicscript-Reg"
+    static let amiri = "AmiriQuran-Regular"
+
+    /// مجالُ حروف «Wird Mushaf» (`unicode-range` في الموقع).
+    static func letter(_ v: UInt32) -> Bool {
+        v == 0x20 || v == 0xA0 || (0x621...0x63A).contains(v) || (0x640...0x65F).contains(v)
+            || (0x670...0x6D3).contains(v) || (0x6D6...0x6DC).contains(v) || (0x6DE...0x6E8).contains(v)
+            || (0x6EA...0x6ED).contains(v) || (0x200C...0x200D).contains(v)
+    }
+
+    static func text(_ s: String, size: CGFloat) -> AttributedString {
+        var out = AttributedString()
+        var run = ""
+        var mushaf = true
+        func flush() {
+            guard !run.isEmpty else { return }
+            var a = AttributedString(run)
+            let f: Font = mushaf ? Font.custom(hafs, fixedSize: size * 1.12) : Font.app(size: size)
+            a.font = f
+            out.append(a)
+            run = ""
+        }
+        for ch in s {
+            let m = ch.unicodeScalars.allSatisfy { letter($0.value) }
+            if m != mushaf {
+                flush()
+                mushaf = m
+            }
+            run.append(ch)
+        }
+        flush()
+        return out
+    }
+}
+
 extension Font {
     /// نصُّ الموقع (Tajawal).
     static func app(size: CGFloat, weight: Font.Weight = .regular) -> Font {

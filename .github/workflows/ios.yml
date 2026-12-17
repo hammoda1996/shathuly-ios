@@ -71,12 +71,13 @@ jobs:
             for screen in awrad home tasbih majalis members prayer library chat member notify rules profile book thread live home; do
               xcrun simctl terminate "$udid" com.shathuly.app || true
               sleep 2
-              xcrun simctl launch "$udid" com.shathuly.app -demo -screen "$screen"
+              # بحدٍّ من الوقت: علِق الإطلاقُ مرّةً في محاكي الآيباد ساعةً حتّى أُلغي البناء كلُّه
+              perl -e 'alarm 120; exec @ARGV' xcrun simctl launch "$udid" com.shathuly.app -demo -screen "$screen" || { echo "launch stuck: $screen"; continue; }
               sleep ${{ inputs.store && 25 || 15 }}
               # أوّلُ شاشةٍ بعد الإقلاع أبطأ على أجهزة البناء — فتُنتظر أكثر
               if [ "$screen" = "awrad" ]; then sleep 15; fi
               n=1; while [ -f "shots/$label-$screen-$n.png" ]; do n=$((n+1)); done
-              xcrun simctl io "$udid" screenshot "shots/$label-$screen-$n.png"
+              perl -e 'alarm 90; exec @ARGV' xcrun simctl io "$udid" screenshot "shots/$label-$screen-$n.png" || echo "screenshot stuck: $screen"
             done
             xcrun simctl shutdown "$udid" || true
           }

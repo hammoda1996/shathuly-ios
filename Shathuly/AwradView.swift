@@ -154,9 +154,10 @@ struct AwradView: View {
                 .foregroundColor(p.b800)
             Spacer()
             HStack(spacing: 4) {
-                Ghost(label: "السابق ›") { move(-1) }
+                /* بنصّ أزرار الموقع نفسِه */
+                Ghost(label: "‹ السابق") { move(-1) }
                 Ghost(label: "اليوم", enabled: day != today) { date = today }
-                Ghost(label: "‹ التالي", enabled: day < today) { move(1) }
+                Ghost(label: "التالي ›", enabled: day < today) { move(1) }
             }
         }
     }
@@ -526,6 +527,8 @@ struct Ghost: View {
             Text(label)
                 .font(.app(size: 12, weight: .semibold))
                 .foregroundColor(enabled ? p.b700 : p.b300)
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
