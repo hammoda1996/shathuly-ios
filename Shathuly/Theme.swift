@@ -73,6 +73,32 @@ enum Mushaf {
     }
 }
 
+/// فقراتُ نصٍّ بخطّ المصحف محفوظةً لكلّ نصٍّ ومقاس: صفحةُ المادّة تُعاد مرّتين في الثانية ما دام
+/// تسجيلٌ يعمل (موضعُ التشغيل)، فلو بُني النصُّ في كلّ مرّةٍ لأثقل الجهازَ في الكتب الطويلة.
+final class MushafCache {
+    private var key = ""
+    private var value: [AttributedString] = []
+
+    func paragraphs(_ text: String, id: String, size: CGFloat, quran: Bool) -> [AttributedString] {
+        let k = "\(id)|\(text.utf8.count)|\(size)|\(quran)"
+        if k == key { return value }
+        value = text.components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { para in
+                if quran {
+                    var a = AttributedString(para)
+                    let f: Font = Font.custom(Mushaf.amiri, fixedSize: size)
+                    a.font = f
+                    return a
+                }
+                return Mushaf.text(para, size: size)
+            }
+        key = k
+        return value
+    }
+}
+
 extension Font {
     /// نصُّ الموقع (Tajawal).
     static func app(size: CGFloat, weight: Font.Weight = .regular) -> Font {

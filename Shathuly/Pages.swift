@@ -387,6 +387,9 @@ struct TopBar: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 64)
+        /* كرأس الموقع (`max-w-6xl`): يجتمع في الوسط على الشاشات العريضة كالآيباد */
+        .frame(maxWidth: 1152)
+        .frame(maxWidth: .infinity)
         .background(
             p.surface.opacity(0.92)
                 .background(.ultraThinMaterial)

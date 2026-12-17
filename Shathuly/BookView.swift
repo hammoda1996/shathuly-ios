@@ -348,6 +348,8 @@ struct BookView: View {
     @State private var pages = 0
     @State private var full = false
     @State private var textSize: CGFloat = 20
+    @State private var articleCache = MushafCache()
+    @State private var readerCache = MushafCache()
     @State private var savedPage = 0
 
     var body: some View {
@@ -589,23 +591,17 @@ struct BookView: View {
             LinearGradient(colors: [.clear, p.b200, .clear], startPoint: .leading, endPoint: .trailing)
                 .frame(height: 1)
                 .padding(.top, 16).padding(.bottom, 28)
-            ForEach(Array(item.body.components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, para in
-                let t = para.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !t.isEmpty {
-                    /* كالموقع: النصوصُ بخطّ المصحف، والسورُ بخطّ «أميري قرآن» (خطّ قارئ القرآن فيه) */
-                    Group {
-                        if item.quranSura > 0 {
-                            Text(t).font(.custom(Mushaf.amiri, fixedSize: textSize))
-                        } else {
-                            Text(Mushaf.text(t, size: textSize)).lineSpacing(textSize * 0.1)
-                        }
-                    }
+            /* كالموقع: النصوصُ بخطّ المصحف، والسورُ بخطّ «أميري قرآن» (خطّ قارئ القرآن فيه) */
+            let quran = item.quranSura > 0
+            let paras = articleCache.paragraphs(item.body, id: item.id, size: textSize, quran: quran)
+            ForEach(Array(paras.enumerated()), id: \.offset) { _, para in
+                Text(para)
+                    .lineSpacing(quran ? 0 : textSize * 0.1)
                     .foregroundColor(p.b800)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 16)
-                }
             }
             Text("❊").font(.app(size: textSize * 0.8)).foregroundColor(p.b300)
                 .frame(maxWidth: .infinity)
@@ -623,13 +619,19 @@ struct BookView: View {
                 Button { textSize = min(34, textSize + 2) } label: { Text("أ+").font(.app(size: 16, weight: .bold)) }
             }
             .foregroundColor(p.b600)
-            Text(Mushaf.text(text, size: textSize))
-                .foregroundColor(p.b800)
-                .lineSpacing(textSize * 0.1)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            /* النصُّ مع تسجيله: الصفحةُ تُعاد مع كلّ نصف ثانيةٍ من التشغيل — فيُبنى مرّةً ويُحفظ */
+            let paras = readerCache.paragraphs(text, id: "reader-" + title, size: textSize, quran: false)
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(Array(paras.enumerated()), id: \.offset) { _, para in
+                    Text(para)
+                        .foregroundColor(p.b800)
+                        .lineSpacing(textSize * 0.1)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(18)
         .card()

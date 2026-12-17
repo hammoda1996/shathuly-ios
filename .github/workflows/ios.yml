@@ -54,6 +54,8 @@ jobs:
           set -x
           mkdir -p shots
           APP=build/Build/Products/Debug-iphonesimulator/Shathuly.app
+          # ما في حزمة التطبيق ممّا تشترطه آبل أو يلزم لعمله: إعلانُ الخصوصيّة والخطوط وإعدادُ فايربيس
+          ls "$APP" | grep -i -E "xcprivacy|GoogleService|\.ttf" || true
           shoot() {
             local pattern="$1" label="$2"
             local udid
