@@ -112,7 +112,8 @@ struct RootView: View {
     }
 
     private var tabs: [Tab] {
-        shell.isAdmin || repo.snap?.isAdmin == true ? Site.tabs + [Site.adminTab] : Site.tabs
+        shell.isAdmin || repo.snap?.isAdmin == true || repo.snap?.canOrganize == true
+            ? Site.tabs + [Site.adminTab] : Site.tabs
     }
 
     /// الشريطُ في صفحات التطبيق وحدها — لا في الدخول ولا داخل محادثةٍ
@@ -232,29 +233,29 @@ struct TabBar: View {
     let dark: Bool
     let onTap: (Tab) -> Void
 
-    private let brand = Color(red: 0x2D / 255, green: 0x66 / 255, blue: 0x4C / 255)
-    private let brandDark = Color(red: 0x7F / 255, green: 0xC4 / 255, blue: 0xA0 / 255)
-    private let gold = Color(red: 0xB4 / 255, green: 0x8A / 255, blue: 0x2C / 255)
-    private let muted = Color(red: 0x7F / 255, green: 0x9C / 255, blue: 0x8D / 255)
+    private var p: Palette { Palette(dark: dark) }
 
+    /// كشريط الموقع على الهاتف (`AppShell`): أيقونةٌ ١٩ بخطٍّ ١٫٨ وتحتها اسمٌ ٩٫٥ عريض،
+    /// والمختارُ أخضرُ داكن (`brand-700`) وغيرُه أفتح (`brand-400`)، و«التحكم» ذهبيّ.
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .top, spacing: 0) {
             ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
                 let on = index == selected
                 Button {
                     onTap(tab)
                 } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.app(size: 19, weight: on ? .semibold : .regular))
-                            .frame(height: 22)
+                    VStack(spacing: 2) {
+                        SiteIcon(kind: tab.icon)
+                            .stroke(style: StrokeStyle(lineWidth: 1.8 * 19 / 24, lineCap: .round, lineJoin: .round))
+                            .frame(width: 19, height: 19)
                         Text(tab.label)
-                            .font(.app(size: 10, weight: on ? .bold : .medium))
+                            .font(.app(size: 9.5, weight: .semibold))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .truncationMode(.tail)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 8)
                     .contentShape(Rectangle())
                     .foregroundColor(color(on: on, gold: tab.gold))
                 }
@@ -263,22 +264,19 @@ struct TabBar: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 4)
         .background(
-            (dark ? Color(red: 0.07, green: 0.10, blue: 0.09) : Color.white)
+            p.surface.opacity(0.95)
+                .background(.ultraThinMaterial)
                 .ignoresSafeArea(edges: .bottom)
         )
         .overlay(alignment: .top) {
-            Rectangle()
-                .fill(dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08))
-                .frame(height: 0.5)
+            Rectangle().fill(p.b100).frame(height: 1)
         }
     }
 
     private func color(on: Bool, gold isGold: Bool) -> Color {
-        if isGold { return gold }
-        if on { return dark ? brandDark : brand }
-        return muted
+        if isGold { return on ? p.gold600 : p.gold500.opacity(0.7) }
+        return on ? p.b700 : p.b400
     }
 }
 
