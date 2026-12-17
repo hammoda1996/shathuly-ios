@@ -449,8 +449,11 @@ struct ChatView: View {
                 if !model.otherId.isEmpty { shell.go("/members/\(model.otherId)") }
             } label: {
                 HStack(spacing: 10) {
-                    if model.isRoom {
-                        Letter(name: model.title, size: 38)
+                    if model.isRoom && model.avatar.isEmpty {
+                        /* كالموقع: الغرفةُ بلا صورةٍ «#» على رمليّ */
+                        Text("#").font(.app(size: 15, weight: .bold)).foregroundColor(p.gold600)
+                            .frame(width: 38, height: 38)
+                            .background(Circle().fill(p.sand100))
                     } else {
                         Avatar(url: model.avatar, size: 38)
                     }

@@ -199,7 +199,11 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(20)
-            .background(p.b100.opacity(0.35))
+            /* كبطاقة الموقع (`bg-gradient-to-l`): خضرةٌ من اليمين تذوب في البياض نحو اليسار */
+            .background(
+                LinearGradient(colors: [p.b100.opacity(0.9), p.b50.opacity(0.5), p.surface],
+                               startPoint: UnitPoint(x: 1, y: 0.5), endPoint: UnitPoint(x: 0, y: 0.5))
+            )
             .card()
         }
         .buttonStyle(Pressable())
