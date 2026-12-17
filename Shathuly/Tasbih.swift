@@ -672,7 +672,7 @@ struct TasbihScreen: View {
             }
             VStack(spacing: 12) {
                 Text("\(shown)")
-                    .font(.app(size: side * (cur != nil ? 0.24 : 0.26), weight: .bold, design: .rounded))
+                    .font(.display(size: side * (cur != nil ? 0.24 : 0.26), weight: .bold))
                     .foregroundColor(p.b800)
                     .minimumScaleFactor(0.4)
                     .lineLimit(1)

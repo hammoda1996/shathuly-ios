@@ -147,27 +147,40 @@ struct MajalisView: View {
         let list = data.items.filter { $0.cityId == c.id }
             .sorted { ($0.until(today), $0.minutes, $0.title) < ($1.until(today), $1.minutes, $1.title) }
         Button { withAnimation(.easeOut(duration: 0.15)) { cityId = "" } } label: {
-            Text("→  كلّ المدن").font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right").font(.app(size: 11, weight: .semibold))
+                Text("كلّ المدن").font(.app(size: 12, weight: .semibold))
+            }
+            .foregroundColor(p.b600)
         }
         if let u = absURL(c.image) {
             Color.clear
-                .frame(height: 180)
+                .frame(height: 160)
                 .overlay(AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { p.b50 })
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+        /* كالموقع: أيقونةُ المدينة في صندوقٍ فاتح، والاسمُ وعددُ مجالسها، ومشاركةٌ بأيقونة */
         HStack(spacing: 12) {
-            Letter(name: c.name, size: 44)
+            Image(systemName: "building.2")
+                .font(.app(size: 18)).foregroundColor(p.b600)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.name).font(.display(size: 20, weight: .bold)).foregroundColor(p.b800).lineLimit(2)
                 Text(countText(list.count) + (c.mine ? " · مدينتك" : ""))
                     .font(.app(size: 12)).foregroundColor(p.b500)
             }
             Spacer()
-            PillButton(label: "مشاركة") {
+            Button {
                 share("مجالس \(c.name) في الملتقى\n\(Site.origin)/majalis?city=\(c.id)")
+            } label: {
+                Image(systemName: "square.and.arrow.up").font(.app(size: 16)).foregroundColor(p.b500)
+                    .frame(width: 36, height: 36)
             }
+            .buttonStyle(Pressable())
+            .accessibilityLabel("مشاركة مجالس \(c.name)")
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(16)
         .card()
         if data.canAdd || c.canManage {
             HStack(spacing: 8) {
@@ -203,40 +216,52 @@ struct MajalisView: View {
                 default: EmptyView()
                 }
             }
-            if !m.daysText.isEmpty { line("🗓", m.daysText, bold: true).padding(.top, 8) }
-            if !m.timeText.isEmpty { line("🕰", m.timeText).padding(.top, 4) }
-            if !m.place.isEmpty { line("📍", m.place).padding(.top, 4) }
+            if !m.daysText.isEmpty { line("calendar", m.daysText, bold: true).padding(.top, 10) }
+            if !m.timeText.isEmpty { line("clock", m.timeText).padding(.top, 6) }
+            if !m.place.isEmpty { line("mappin.and.ellipse", m.place).padding(.top, 6) }
             if !m.details.isEmpty {
                 Text(m.details).font(.app(size: 13)).foregroundColor(p.b600).lineSpacing(6).padding(.top, 8)
             }
             Rectangle().fill(p.b50).frame(height: 1).padding(.top, 12)
+            /* كالموقع: المشاركةُ أيقونةً في البداية، و«تعديل» في الطرف الآخر */
             HStack(spacing: 6) {
-                if let map = URL(string: m.mapUrl), map.scheme?.hasPrefix("http") == true {
-                    PillButton(label: "📍 الخريطة") { UIApplication.shared.open(map) }
-                }
-                PillButton(label: "مشاركة") {
+                Button {
                     let lines = ["\(m.title) — \(c.name)",
                                  [m.daysText, m.timeText].filter { !$0.isEmpty }.joined(separator: " · "),
                                  m.place,
                                  "\(Site.origin)/majalis?city=\(c.id)#m-\(m.id)"].filter { !$0.isEmpty }
                     share(lines.joined(separator: "\n"))
+                } label: {
+                    Image(systemName: "square.and.arrow.up").font(.app(size: 15)).foregroundColor(p.b500)
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(Pressable())
+                .accessibilityLabel("مشاركة \(m.title)")
+                if let map = URL(string: m.mapUrl), map.scheme?.hasPrefix("http") == true {
+                    PillButton(label: "📍 الخريطة") { UIApplication.shared.open(map) }
                 }
                 Spacer()
                 if m.canManage {
                     Button("تعديل") { shell.goWeb("/majalis?city=\(c.id)#m-\(m.id)") }
-                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
+                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b700)
                 }
             }
-            .padding(.top, 10)
+            .padding(.top, 8)
         }
-        .padding(14)
+        .padding(20)
         .card()
     }
 
-    private func line(_ mark: String, _ text: String, bold: Bool = false) -> some View {
+    /// سطرٌ بأيقونةٍ كأيقونات الموقع (التقويمُ والساعةُ والمكان).
+    private func line(_ symbol: String, _ text: String, bold: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(mark).font(.app(size: 13))
-            Text(text).font(.app(size: 13, weight: bold ? .bold : .regular)).foregroundColor(p.b700).lineSpacing(3)
+            Image(systemName: symbol).font(.app(size: 13)).foregroundColor(p.b500)
+                .frame(width: 18)
+                .padding(.top, 1)
+            Text(text).font(.app(size: 14, weight: bold ? .bold : .regular))
+                .foregroundColor(bold ? p.b800 : p.b600)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
