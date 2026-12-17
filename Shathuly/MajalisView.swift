@@ -105,6 +105,7 @@ struct MajalisView: View {
 
     @ViewBuilder
     private func grid(_ data: MajalisData?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("المجالس").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
@@ -117,6 +118,7 @@ struct MajalisView: View {
             }
         }
         MajalisRemind()
+        }
         let cities = data?.cities ?? []
         if cities.isEmpty {
             EmptyCard(text: data == nil ? (repo.majalisError.isEmpty ? "جارٍ الجلب…" : "\(repo.majalisError) — اسحب الشاشةَ للأسفل لتُعاد المحاولة") : "لم تُضف مدنٌ بعد.")
@@ -527,6 +529,8 @@ struct MajalisRemind: View {
                         .fill(always ? p.b50 : p.surface)
                         .shadow(color: always ? .clear : p.shadow, radius: 4, x: 0, y: 1)
                 )
+                /* مسافتُه فوقه منه هو: فإن لم يظهر لم يبقَ مكانَه فراغ */
+                .padding(.top, always ? 0 : 12)
             }
         }
         .task { await load() }
