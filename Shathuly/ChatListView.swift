@@ -71,8 +71,9 @@ struct ChatListView: View {
     @State private var removing: (id: String, name: String, room: Bool)?
     @State private var note = ""
 
-    /// المشرفون ومسؤولُ المذاكرات: لهم «غرفة جديدة» و«مراسلة الشيخ» — كالموقع.
-    private var canRooms: Bool { shell.isAdmin || repo.snap?.isAdmin == true || repo.snap?.canRooms == true }
+    /// المشرفون ومسؤولُ المذاكرات: لهم «غرفة جديدة» و«مراسلة الشيخ» — كالموقع (`canCreateRooms`).
+    /// لا `canRooms` من الخادم: ذاك «أيدير غرفةً الآن؟»، فيُحرم منه المسؤولُ قبل غرفته الأولى.
+    private var canRooms: Bool { shell.isAdmin || repo.snap?.isAdmin == true || repo.snap?.canCreateRooms == true }
     private var isAdmin: Bool { shell.isAdmin || repo.snap?.isAdmin == true }
 
     var body: some View {
@@ -87,7 +88,7 @@ struct ChatListView: View {
                             .padding(.horizontal, 12).padding(.vertical, 7)
                     }
                 }
-                if canRooms { sheikhCard }
+                if canRooms && repo.snap?.isSheikh != true { sheikhCard }
                 segmented
                 FormNote(text: note)
                 if tab == 0 { conversations } else { rooms }

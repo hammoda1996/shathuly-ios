@@ -88,7 +88,6 @@ struct PrayerView: View {
     private var todayCard: some View {
         let day = days.first ?? repo.snap?.prayersToday()
         let zone = tz.isEmpty ? (repo.snap?.tz ?? "Europe/Istanbul") : tz
-        let next = repo.snap?.nextPrayer(Clock.now())
         let rows: [(String, Date?, Bool)] = day.map { d in
             [("الفجر", d.fajr, false), ("الشروق", d.sunrise, true), ("الظهر", d.dhuhr, false),
              ("العصر", d.asr, false), ("المغرب", d.maghrib, false), ("العشاء", d.isha, false)]
@@ -113,15 +112,18 @@ struct PrayerView: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                if let next {
+                if repo.snap?.nextPrayer(Clock.now()) != nil {
                     Rectangle().fill(p.b50).frame(height: 1)
+                    /* الصلاةُ التالية تُعاد مع كلّ ثانية — فإذا دخل وقتُها انتقل العدُّ إلى التي بعدها */
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        HStack {
-                            Text("\(next.0) بعد").font(.app(size: 11)).foregroundColor(p.b400)
-                            Spacer()
-                            Text(Clock.countdown(next.1.timeIntervalSince(Clock.now())))
-                                .font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
-                                .monospacedDigit()
+                        if let next = repo.snap?.nextPrayer(Clock.now()) {
+                            HStack {
+                                Text("\(next.0) بعد").font(.app(size: 11)).foregroundColor(p.b400)
+                                Spacer()
+                                Text(Clock.countdown(next.1.timeIntervalSince(Clock.now())))
+                                    .font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
+                                    .monospacedDigit()
+                            }
                         }
                     }
                 }

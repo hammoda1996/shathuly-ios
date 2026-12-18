@@ -141,9 +141,13 @@ struct RootView: View {
                 if native != nil && Site.isAppPage(shell.path) && !shell.immersive && !keyboard {
                     TopBar()
                         .environment(\.palette, Palette(dark: shell.dark))
+                        .id(textKey)
                 }
                 ZStack {
                     WebContainer(webView: shell.webView)
+                    /* «حجم الخط» وحجمُ نصّ الجهاز: تُرسم الشاشاتُ الأصليّةُ من جديد بالحجم المختار —
+                       وحاويةُ صفحة الموقع خارجها فلا تُعاد */
+                    Group {
                     switch native {
                     case .home:
                         HomeView()
@@ -181,12 +185,15 @@ struct RootView: View {
                     case nil:
                         EmptyView()
                     }
+                    }
+                    .id(textKey)
                 }
                 .environment(\.palette, Palette(dark: shell.dark))
                 /* تسجيلٌ يُسمع وصفحتُه غيرُ ظاهرة */
                 if audio.active && showBar && shell.path != audio.page {
                     NowPlayingBar()
                         .environment(\.palette, Palette(dark: shell.dark))
+                        .id(textKey)
                 }
                 if showBar {
                     TabBar(
@@ -196,12 +203,11 @@ struct RootView: View {
                         onTap: { shell.open($0) }
                     )
                     .transition(.move(edge: .bottom))
+                    .id(textKey)
                 }
             }
             /* صفحةُ الموقع تتدبّر لوحةَ المفاتيح بنفسها، والشاشاتُ الأصليّةُ ترتفع فوقها */
             .ignoresSafeArea(native == nil ? .keyboard : [])
-            /* «حجم الخط» وحجمُ نصّ الجهاز: تُرسم الشاشاتُ من جديد بالحجم المختار */
-            .id(textKey)
             /* «تقليل الحركة» في إعدادات الجهاز: بلا حركاتٍ في الشاشات الأصليّة */
             .transaction { if reduceMotion { $0.animation = nil } }
             .animation(.easeOut(duration: 0.18), value: showBar)
