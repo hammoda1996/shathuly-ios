@@ -338,6 +338,7 @@ struct PDFReader: UIViewRepresentable {
 /// ويُحفظ أين وقف، والمحفوظةُ والمشاركة.
 struct BookView: View {
     @EnvironmentObject private var shell: Shell
+    @EnvironmentObject private var repo: Repo
     @Environment(\.palette) private var p
     @Environment(\.openURL) private var openURL
     @ObservedObject private var audio = Audio.shared
@@ -355,6 +356,10 @@ struct BookView: View {
     @State private var articleCache = MushafCache()
     @State private var readerCache = MushafCache()
     @State private var savedPage = 0
+    /// صيغُ المادّة («اقرأ · استمع · الملفّ») وسلسلتُها — كصفحة الموقع (2.124). تُحسب مرّةً لا مع كلّ رسم:
+    /// فالمشغّلُ يُعيد الرسمَ كلَّ نصف ثانية.
+    @State private var formats: [LibItem] = []
+    @State private var series: LibEntry?
 
     var body: some View {
         Group {
@@ -377,6 +382,9 @@ struct BookView: View {
                     PageHeader(title: item?.title ?? "الكتاب", trailing: item.map { AnyView(tools($0)) })
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(p.bg)
+                    if formats.count > 1 {
+                        formatTabs.padding(.horizontal, 14).padding(.bottom, 8).background(p.bg)
+                    }
                     PDFReader(url: pdfURL, startPage: max(item?.page ?? 1, 1)) { n, all in pageChanged(n, all) }
                     HStack {
                         Text(pages > 0 ? "صفحة \(page) من \(pages)" : "")
@@ -396,6 +404,20 @@ struct BookView: View {
                         trailing: item.map { AnyView($0.kind == "text" ? AnyView(fontButtons) : AnyView(tools($0))) },
                         backLabel: "المكتبة",
                         refresh: { await load() }) {
+                    if formats.count > 1 { formatTabs }
+                    if let s = series {
+                        Button { shell.go("/library?series=\(itemId)") } label: {
+                            HStack {
+                                Text("حلقات «\(s.title)» (\(LibGroup.episodes(s.items.count)))")
+                                    .font(.app(size: 14, weight: .bold)).foregroundColor(p.primary)
+                                Spacer()
+                                Text("‹").foregroundColor(p.b400)
+                            }
+                            .padding(.horizontal, 14).frame(minHeight: 46)
+                            .background(RoundedRectangle(cornerRadius: 14).fill(p.b50))
+                        }
+                        .buttonStyle(Pressable())
+                    }
                     if let item, item.kind == "text" {
                         /* النصّ كقارئ الموقع: عنوانٌ كبيرٌ ومؤلّفُه وخطٌّ فاصل، ثمّ النصّ، ثمّ «❊» */
                         textArticle(item)
@@ -425,6 +447,11 @@ struct BookView: View {
             }
         }
         .task(id: itemId) { await load() }
+        .task(id: itemId) {
+            await repo.refreshLibraryIfStale()
+            relate()
+        }
+        .onChange(of: repo.library?.items.count) { _ in relate() }
         .onDisappear {
             if page > 0, page != savedPage { let id = itemId, n = page; Task { await ReadProgress.save(id, page: n) } }
             if full { shell.setImmersive(false) }
@@ -432,6 +459,41 @@ struct BookView: View {
     }
 
     // MARK: الأجزاء
+
+    private func relate() {
+        let all = repo.library?.items ?? []
+        formats = LibGroup.formats(of: itemId, in: all)
+        series = LibGroup.series(of: itemId, in: all)
+    }
+
+    /// «اقرأ · استمع · الملفّ» — التنقّلُ بين صيغ المادّة الواحدة.
+    private var formatTabs: some View {
+        HStack(spacing: 4) {
+            ForEach(formats) { f in
+                let on = f.id == itemId
+                Button {
+                    if on { return }
+                    if f.kind == "link" {
+                        if let u = URL(string: f.linkUrl), u.scheme?.hasPrefix("http") == true { openURL(u) }
+                    } else {
+                        shell.go("/library/\(f.id)")
+                    }
+                } label: {
+                    Text(LibGroup.action(f.kind) + (f.kind == "link" ? " ↗" : ""))
+                        .font(.app(size: 14, weight: .bold))
+                        .foregroundColor(on ? p.b800 : p.b600)
+                        .frame(maxWidth: .infinity).frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(on ? p.surface : Color.clear))
+                }
+                .buttonStyle(Pressable())
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.b50))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("صيغ المادّة")
+    }
 
     private func tools(_ item: BookItem) -> some View {
         HStack(spacing: 6) {

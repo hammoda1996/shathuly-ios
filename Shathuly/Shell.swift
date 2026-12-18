@@ -112,8 +112,15 @@ final class Shell: NSObject, ObservableObject {
 
     /// ضغطةٌ على بابٍ في الشريط.
     func open(_ tab: Tab) {
+        if tab.path == "/library" { libraryHome &+= 1 }
         go(tab.path)
     }
+
+    /// لمسةٌ على «المكتبة» في الشريط — تُرجعها إلى رئيستها من أيّ صفحةٍ فيها (رفٍّ أو سلسلةٍ أو قرآن).
+    @Published private(set) var libraryHome = 0
+
+    /// ما قرأته شاشةٌ من `query` فلا تعود إليه إذا أُعيد رسمُها (كالرجوع من مادّةٍ إلى المكتبة).
+    func clearQuery() { if !query.isEmpty { query = [:] } }
 
     /// فتحُ صفحةٍ من الموقع — بموجّهه إن كان جاهزاً، وإلّا بتحميلها.
     func go(_ target: String) {

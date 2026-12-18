@@ -99,347 +99,833 @@ struct LibraryData {
 
 // MARK: - الشاشة
 
-/// المكتبةُ أصليّةً — كـ`LibraryScreen.kt`: بحثٌ، وتصفيةٌ بالباب والنوع، والمحفوظة، وترتيبٌ؛
-/// و«تابعْ ما بدأت»، والقرآنُ الكريمُ سوراً، والموادُّ أبواباً تُطوى. والقارئُ والمشغّلُ صفحةُ الموقع.
+/// صفحاتُ المكتبة — كعناوين الموقع: `?shelf=` و`?series=` و`?quran=1`.
+enum LibPage: Equatable {
+    case main, shelf(String), series(String), quran
+}
+
+/// المكتبةُ بتصميمها الجديد — كصفحة الموقع (2.124): الرئيسةُ بحثٌ وأقسامٌ و«تابِع ما بدأت»
+/// وبطاقةُ القرآن ورفوفٌ أفقيّة، وصفحةُ الرفّ بطاقاتٌ هادئةٌ وأدواتُها في «⋯»، وصفحةُ السلسلة
+/// حلقاتُها، وصفحةُ القرآن «ختمتي» وفهرسُ السور. والقارئُ والمشغّلُ شاشةُ المادّة.
 struct LibraryView: View {
     @EnvironmentObject private var repo: Repo
     @EnvironmentObject private var shell: Shell
     @Environment(\.palette) private var p
     @State private var q = ""
-    @State private var category = ""
-    @State private var kind = ""
     @State private var sort = "new"
-    @State private var onlyFav = false
-    @State private var grouped = false
-    @State private var quranOpen = false
-    @State private var closed: Set<String> = []
+    @State private var page: LibPage = LibraryView.remembered
+    @State private var khatma: Khatma?
+    @State private var removing: LibItem?
+    @State private var failure = ""
 
-    static let quran = "القرآن الكريم"
+    /// الصفحةُ تبقى بين الانتقالات: فالرجوعُ من مادّةٍ يعود إلى رفّها لا إلى رئيسة المكتبة.
+    static var remembered: LibPage = .main
+
+    struct Khatma { let sura: Int; let progress: Double; let completed: Int }
 
     private var isAdmin: Bool { shell.isAdmin || repo.snap?.isAdmin == true }
+    private let deep = Color(hex: 0x25523E)
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("مكتبة الملتقى").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
-                    Spacer()
-                    if isAdmin {
-                        PillButton(label: "إضافة مادة", primary: true) { shell.goWeb("/library") }
-                    }
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if !failure.isEmpty {
+                    Text(failure).font(.app(size: 13, weight: .semibold)).foregroundColor(p.errFg)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(p.errBg))
+                        .onTapGesture { failure = "" }
                 }
                 if let lib = repo.library {
-                    filters(lib)
-                    content(lib)
+                    switch page {
+                    case .main: mainPage(lib)
+                    case .shelf(let id): shelfPage(lib, id)
+                    case .series(let id): seriesPage(lib, id)
+                    case .quran: quranPage(lib)
+                    }
                 } else {
+                    header
                     EmptyCard(text: repo.libraryError.isEmpty ? "جارٍ الجلب…" : "\(repo.libraryError) — اسحب الشاشةَ للأسفل لتُعاد المحاولة")
                 }
                 StatusLine().padding(.top, 8)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, 16)
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
+        .id(pageKey)
         .scrollDismissesKeyboard(.interactively)
         .background(p.bg.ignoresSafeArea())
-        .refreshable { await repo.refreshLibrary() }
+        .refreshable { await repo.refreshLibrary(); await loadKhatma() }
         .task { await repo.refreshLibraryIfStale() }
-        .onAppear { if shell.query["quran"] == "1" { quranOpen = true } }
+        .task { await loadKhatma() }
+        .onAppear { applyQuery() }
+        .onChange(of: shell.query) { _ in applyQuery() }
+        .onChange(of: shell.libraryHome) { _ in page = .main }
+        .onChange(of: page) { new in
+            LibraryView.remembered = new
+            q = ""
+        }
+        .confirmationDialog(removing.map { "حذف «\($0.title)» (\(LibGroup.label($0.kind))) من المكتبة نهائياً؟" } ?? "",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible) {
+            Button("نعم، احذف", role: .destructive) {
+                if let it = removing { Task { await remove(it) } }
+            }
+            Button("إلغاء", role: .cancel) {}
+        }
     }
 
-    private var plain: Bool { q.trimmingCharacters(in: .whitespaces).isEmpty && category.isEmpty && kind.isEmpty && !onlyFav }
+    /// كلُّ صفحةٍ تبدأ من أعلاها.
+    private var pageKey: String {
+        switch page {
+        case .main: return "main"
+        case .shelf(let s): return "shelf-" + s
+        case .series(let s): return "series-" + s
+        case .quran: return "quran"
+        }
+    }
 
-    // MARK: التصفية — بطاقةٌ واحدة كالموقع
+    /// عنوانٌ جاء من صفحةٍ أخرى (`/library?quran=1` من «الفهرس»، و`?series=` من الحلقة).
+    private func applyQuery() {
+        let qy = shell.query
+        if qy["quran"] == "1" { page = .quran }
+        else if let s = qy["series"], !s.isEmpty { page = .series(s) }
+        else if let s = qy["shelf"], !s.isEmpty { page = .shelf(s) }
+        else { return }
+        shell.clearQuery()
+    }
 
-    private func filters(_ lib: LibraryData) -> some View {
-        let cats = (lib.categories + lib.items.map(\.category)).reduce(into: [String]()) { if !$1.isEmpty && !$0.contains($1) { $0.append($1) } }
-        let list = filtered(lib)
-        let sections = sectionsOf(list)
-        return VStack(spacing: 8) {
-          InputBox(hint: "ابحث باسم الكتاب أو المؤلف...", text: $q)
-          Flow(spacing: 8, lineSpacing: 8) {
-            Menu {
-                Button("كل التصنيفات") { category = "" }
-                ForEach(cats, id: \.self) { c in Button(c) { category = c } }
-            } label: { SelectBox(text: category.isEmpty ? "كل التصنيفات" : category, options: ["كل التصنيفات"] + cats) }
-            Menu {
-                Button("كل الأنواع") { kind = "" }
-                Button("كتب PDF") { kind = "pdf" }
-                Button("تسجيلات صوتية") { kind = "audio" }
-                Button("روابط") { kind = "link" }
-            } label: { SelectBox(text: ["pdf": "كتب PDF", "audio": "تسجيلات صوتية", "link": "روابط"][kind] ?? "كل الأنواع",
-                                options: ["كل الأنواع", "كتب PDF", "تسجيلات صوتية", "روابط"]) }
-            Menu {
-                Button("الأحدث") { sort = "new" }
-                Button("الأكثر قراءةً") { sort = "hits" }
-                Button("أبجديّاً") { sort = "alpha" }
-            } label: { SelectBox(text: sort == "hits" ? "الأكثر قراءةً" : sort == "alpha" ? "أبجديّاً" : "الأحدث",
-                                options: ["الأحدث", "الأكثر قراءةً", "أبجديّاً"]) }
-            TextToggle(label: "★ المحفوظة", on: onlyFav, onBg: Color(hex: 0xFEF3C7), onFg: Color(hex: 0xB45309)) { onlyFav.toggle() }
-            if grouped && sections.count > 1 {
-                TextToggle(label: closed.isEmpty ? "اطوِ الكلّ" : "افتح الكلّ") {
-                    closed = closed.isEmpty ? Set(sections.map { $0.name }) : []
+    private func loadKhatma() async {
+        if Demo.on { return }
+        guard let o = try? await Net.get("/api/me/khatma"), let k = o.obj("khatma") else { return }
+        khatma = Khatma(sura: k.int("sura"), progress: (k["progress"] as? NSNumber)?.doubleValue ?? 0,
+                        completed: k.int("completed"))
+    }
+
+    private func remove(_ it: LibItem) async {
+        do {
+            _ = try await Net.send("DELETE", "/api/library/\(it.id)")
+            await repo.refreshLibrary()
+        } catch {
+            failure = Net.message(error)
+        }
+    }
+
+    // MARK: الأجزاء المشتركة
+
+    private var header: some View {
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("مكتبة الملتقى").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
+                if let n = repo.library?.items.count {
+                    Text("\(LibGroup.num(n)) مادّة — قرآنٌ وأورادٌ ودروسٌ وكتبٌ وإنشاد")
+                        .font(.app(size: 12)).foregroundColor(p.b600)
                 }
             }
-            TextToggle(label: grouped ? "قائمة واحدة" : "بالأبواب") { grouped.toggle() }
-            Chip(text: "\(list.count)")
-          }
-        }
-        .padding(12)
-        .card()
-    }
-
-    // MARK: المحتوى
-
-    @ViewBuilder
-    private func content(_ lib: LibraryData) -> some View {
-        let suras = lib.items.filter { $0.quranSura > 0 }.sorted { $0.quranSura < $1.quranSura }
-        if !suras.isEmpty && plain { quranCard(suras) }
-
-        /* «تابعْ ما بدأت» — تسجيلٌ سُمع في الساعات العشر الأخيرة، كالموقع */
-        let since = Date().addingTimeInterval(-10 * 3600)
-        let resume = plain ? Array(lib.items
-            .filter { $0.kind == "audio" && $0.seconds > 30 && ($0.progressAt ?? .distantPast) >= since }
-            .sorted { ($0.progressAt ?? .distantPast) > ($1.progressAt ?? .distantPast) }
-            .prefix(1)) : []
-        if !resume.isEmpty {
-            Text("تابعْ ما بدأت").font(.display(size: 14, weight: .bold)).foregroundColor(p.b700).padding(.horizontal, 4)
-            ForEach(resume.map { ("resume-" + $0.id, $0) }, id: \.0) { resumeRow($0.1) }
-        }
-
-        let list = filtered(lib)
-        if list.isEmpty {
-            EmptyCard(text: lib.items.isEmpty ? "المكتبة فارغة بعد." : "لا نتائج مطابقة لبحثك.")
-        } else if !grouped {
-            ForEach(list) { card($0) }
-        } else {
-            ForEach(sectionsOf(list)) { section in
-                let sec = section.name
-                let inSec = section.items
-                Button {
-                    if closed.contains(sec) { closed.remove(sec) } else { closed.insert(sec) }
-                } label: {
-                    HStack(spacing: 8) {
-                        Text("‹").font(.app(size: 15, weight: .bold)).foregroundColor(p.b300)
-                            .rotationEffect(.degrees(closed.contains(sec) ? 0 : -90))
-                        Text(sec).font(.display(size: 14, weight: .bold)).foregroundColor(p.b700)
-                        Chip(text: "\(inSec.count)", size: 10)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 4).padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if !closed.contains(sec) {
-                    ForEach(inSec) { card($0) }
-                }
+            Spacer()
+            if isAdmin {
+                PillButton(label: "+ إضافة مادّة", primary: true) { shell.goWeb("/library") }
             }
         }
     }
 
-    private func sectionsOf(_ list: [LibItem]) -> [LibSection] {
-        var order: [String] = []
-        var map: [String: [LibItem]] = [:]
-        for it in list {
-            let k = it.category.isEmpty ? "عام" : it.category
-            if map[k] == nil { order.append(k) }
-            map[k, default: []].append(it)
+    private var backButton: some View {
+        Button { page = .main } label: {
+            Text("← المكتبة").font(.app(size: 14, weight: .bold)).foregroundColor(p.primary)
+                .frame(minHeight: 44)
         }
-        return order.map { LibSection(name: $0, items: map[$0] ?? []) }
+        .buttonStyle(Pressable())
     }
 
-    private func filtered(_ lib: LibraryData) -> [LibItem] {
-        var list = lib.items
-        let needle = q.trimmingCharacters(in: .whitespaces)
-        if needle.isEmpty && category != Self.quran { list = list.filter { $0.quranSura == 0 } }
-        if !kind.isEmpty { list = list.filter { $0.kind == kind } }
-        if !category.isEmpty { list = list.filter { $0.category == category } }
-        if onlyFav { list = list.filter(\.favorite) }
-        if !needle.isEmpty {
-            list = list.filter { Arabic.contains($0.title, needle) || Arabic.contains($0.author, needle) }
-        }
-        switch sort {
-        case "hits": list.sort { $0.hits > $1.hits }
-        case "alpha": list.sort { Arabic.normalize($0.title) < Arabic.normalize($1.title) }
-        default:
-            list.sort { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
-            if category == Self.quran { list.sort { ($0.quranSura > 0 ? $0.quranSura : 1000) < ($1.quranSura > 0 ? $1.quranSura : 1000) } }
-        }
-        return list
-    }
-
-    // MARK: القرآن الكريم — قسمٌ يُطوى، وفيه فهرسُ السور
-
-    private func quranCard(_ suras: [LibItem]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(.easeOut(duration: 0.2)) { quranOpen.toggle() } } label: {
-                HStack(spacing: 12) {
-                    AsyncImage(url: URL(string: Site.origin + "/icons/quran.png")) { $0.resizable().scaledToFit() } placeholder: {
-                        Circle().fill(p.gold500.opacity(0.2))
-                    }
-                    .frame(width: 48, height: 48)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("القرآن الكريم").font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
-                        Text("\(suras.count) سورة — بخطّ المصحف وتكبير الخطّ").font(.app(size: 11)).foregroundColor(p.b500)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(quranOpen ? "طيّ ▴" : "الفهرس ▾").font(.app(size: 12, weight: .semibold)).foregroundColor(p.b500)
-                }
-                .padding(16)
-                .contentShape(Rectangle())
+    private func searchRow(_ hint: String) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(p.b500)
+                TextField(hint, text: $q)
+                    .font(.app(size: 15))
+                    .submitLabel(.search)
             }
-            .buttonStyle(.plain)
-            if quranOpen {
-                if let last = suras.filter({ $0.progressAt != nil }).max(by: { ($0.progressAt ?? .distantPast) < ($1.progressAt ?? .distantPast) }) {
-                    Button { open(last) } label: {
-                        HStack(spacing: 12) {
-                            Text("\(last.quranSura)").font(.app(size: 11, weight: .bold)).foregroundColor(p.b700)
-                                .frame(width: 36, height: 36)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(p.gold500.opacity(0.15)))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("تابعِ القراءة").font(.app(size: 11)).foregroundColor(p.b500)
-                                Text(last.title).font(.app(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("‹").foregroundColor(p.b300)
-                        }
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(p.gold500.opacity(0.05)))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.gold500.opacity(0.4), lineWidth: 1))
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.b200, lineWidth: 1))
+            Menu {
+                Picker("الترتيب", selection: $sort) {
+                    Text("الأحدث").tag("new")
+                    Text("الأكثر فتحاً").tag("hits")
+                    Text("أبجديّاً").tag("alpha")
+                }
+            } label: {
+                Text((["hits": "الأكثر فتحاً", "alpha": "أبجديّاً"][sort] ?? "الأحدث") + " ▾")
+                    .font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
+                    .padding(.horizontal, 12)
+                    .frame(height: 46)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.b200, lineWidth: 1))
+            }
+            .accessibilityLabel("الترتيب")
+        }
+    }
+
+    private func chips(_ lib: LibraryData, shelves: [LibShelf: [LibEntry]], favs: Int) -> some View {
+        var list = [ChipItem(id: "all", label: "الكلّ", target: .main, on: page == .main)]
+        for s in LibShelf.allCases where !(shelves[s]?.isEmpty ?? true) {
+            list.append(ChipItem(id: s.rawValue, label: "\(s.chip) \(LibGroup.num(shelves[s]?.count ?? 0))",
+                                 target: .shelf(s.rawValue), on: page == .shelf(s.rawValue)))
+        }
+        let suras = lib.items.filter { $0.quranSura > 0 }.count
+        if suras > 0 { list.append(ChipItem(id: "quran", label: "القرآن \(LibGroup.num(suras))", target: .quran, on: false)) }
+        list.append(ChipItem(id: "fav", label: "★ المحفوظة" + (favs > 0 ? " \(LibGroup.num(favs))" : ""),
+                             target: .shelf("fav"), on: page == .shelf("fav")))
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(list) { c in
+                    Button { page = c.target } label: {
+                        Text(c.label).font(.app(size: 14, weight: .bold))
+                            .foregroundColor(c.on ? .white : p.b700)
+                            .padding(.horizontal, 14)
+                            .frame(height: 40)
+                            .background(Capsule().fill(c.on ? p.primary : p.surface))
+                            .overlay(Capsule().stroke(c.on ? p.primary : p.b200, lineWidth: 1))
                     }
                     .buttonStyle(Pressable())
-                    .padding(.horizontal, 12).padding(.bottom, 4)
+                    .accessibilityAddTraits(c.on ? .isSelected : [])
                 }
-                Rectangle().fill(p.b50).frame(height: 1)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                    ForEach(suras) { s in
-                        Button { open(s) } label: {
-                            HStack(spacing: 8) {
-                                Text("\(s.quranSura)").font(.app(size: 10.5, weight: .bold)).foregroundColor(p.b600)
-                                    .frame(width: 28, height: 28)
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(s.title.replacingOccurrences(of: "سورة ", with: ""))
-                                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
-                                    if !s.description.isEmpty {
-                                        Text(s.description).font(.app(size: 10)).foregroundColor(p.b400).lineLimit(1)
-                                    }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.horizontal, -16)
+    }
+
+    struct ChipItem: Identifiable { let id: String; let label: String; let target: LibPage; let on: Bool }
+
+    private func shelved(_ entries: [LibEntry]) -> [LibShelf: [LibEntry]] {
+        var m: [LibShelf: [LibEntry]] = [:]
+        for e in LibGroup.sorted(entries, by: sort) { m[LibGroup.shelf(e), default: []].append(e) }
+        return m
+    }
+
+    private func sectionTitle(_ t: String) -> some View {
+        Text(t).font(.display(size: 15, weight: .bold)).foregroundColor(p.b700)
+    }
+
+    // MARK: الرئيسة
+
+    @ViewBuilder
+    private func mainPage(_ lib: LibraryData) -> some View {
+        let entries = LibGroup.entries(lib.items)
+        let shelves = shelved(entries)
+        let term = q.trimmingCharacters(in: .whitespaces)
+        header
+        searchRow("ابحث بالعنوان أو المؤلّف…")
+        chips(lib, shelves: shelves, favs: entries.filter(\.favorite).count)
+
+        if !term.isEmpty {
+            let suras = lib.items.filter { $0.quranSura > 0 && Arabic.contains($0.title, term) }.sorted { $0.quranSura < $1.quranSura }
+            results(LibGroup.sorted(entries, by: sort).filter { LibGroup.matches($0, term) }, suras: suras, empty: "لا نتائج مطابقة لبحثك.")
+        } else if lib.items.isEmpty {
+            EmptyCard(text: "المكتبة فارغة بعد.")
+        } else {
+            resume(lib)
+            quranCard(lib)
+            ForEach(LibShelf.allCases) { s in
+                if let list = shelves[s], !list.isEmpty { shelfRow(s, list) }
+            }
+        }
+    }
+
+    /// «تابِع ما بدأت» — تسجيلاتٌ سُمعت في الساعات العشر الأخيرة (بطلب صاحب الملتقى)، ثلاثةٌ في الأكثر.
+    @ViewBuilder
+    private func resume(_ lib: LibraryData) -> some View {
+        let since = Date().addingTimeInterval(-10 * 3600)
+        let list = Array(lib.items
+            .filter { $0.kind == "audio" && $0.seconds > 30 && ($0.progressAt ?? .distantPast) >= since }
+            .sorted { ($0.progressAt ?? .distantPast) > ($1.progressAt ?? .distantPast) }
+            .prefix(3))
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionTitle("تابِع ما بدأت")
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.1.id) { i, it in
+                        if i > 0 { Rectangle().fill(p.b100).frame(height: 1) }
+                        Button { open(it) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "waveform").foregroundColor(p.primary)
+                                    .frame(width: 44, height: 44)
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(it.title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                                    Text("استماع · " + it.whereLeft).font(.app(size: 12)).foregroundColor(p.b600)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                Text("تابِع").font(.app(size: 13, weight: .bold)).foregroundColor(.white)
+                                    .padding(.horizontal, 12).frame(height: 36)
+                                    .background(RoundedRectangle(cornerRadius: 10).fill(p.primary))
                             }
-                            .padding(.horizontal, 8).padding(.vertical, 8)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(12)
+                .card()
             }
         }
-        .card()
     }
 
-    // MARK: «تابعْ ما بدأت» — سطرٌ صغير
-
-    private func resumeRow(_ item: LibItem) -> some View {
-        Button { open(item) } label: {
-            HStack(spacing: 12) {
-                Text(item.icon).font(.app(size: 18))
-                    .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(.app(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
-                    Text(item.whereLeft).font(.app(size: 11)).foregroundColor(p.b500)
+    /// بطاقةُ القرآن الكريم — بابُه وحدَه، وفيها موضعُ «ختمتي».
+    @ViewBuilder
+    private func quranCard(_ lib: LibraryData) -> some View {
+        let suras = lib.items.filter { $0.quranSura > 0 }
+        if !suras.isEmpty {
+            Button { page = .quran } label: {
+                HStack(spacing: 14) {
+                    quranIcon(52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("القرآن الكريم").font(.display(size: 17, weight: .bold)).foregroundColor(.white)
+                        Text(quranLine(suras)).font(.app(size: 13)).foregroundColor(.white.opacity(0.85))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("‹").font(.app(size: 20)).foregroundColor(.white.opacity(0.8))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text("‹").foregroundColor(p.b300)
+                .padding(16)
+                .background(RoundedRectangle(cornerRadius: 16).fill(deep))
             }
-            .padding(12)
-            .card()
+            .buttonStyle(Pressable())
+        }
+    }
+
+    private func quranLine(_ suras: [LibItem]) -> String {
+        let n = "\(LibGroup.num(suras.count)) سورة"
+        if let k = khatma, let s = suras.first(where: { $0.quranSura == k.sura }) {
+            return n + " · ختمتي عند \(s.title) \(LibGroup.num(Int((k.progress * 100).rounded())))٪"
+        }
+        return n + " · بخطّ المصحف وتكبير الخطّ"
+    }
+
+    private func quranIcon(_ side: CGFloat) -> some View {
+        AsyncImage(url: URL(string: Site.origin + "/icons/quran.png")) { $0.resizable().scaledToFit() } placeholder: {
+            Circle().fill(p.gold500.opacity(0.2))
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
+    }
+
+    /// رفٌّ في الرئيسة: عنوانُه و«عرض الكلّ»، وبطاقاتٌ تمرّ أفقيّاً (والإنشادُ سطورٌ).
+    private func shelfRow(_ s: LibShelf, _ list: [LibEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                sectionTitle(s.title)
+                Spacer()
+                Button { page = .shelf(s.rawValue) } label: {
+                    Text("عرض الكلّ (\(LibGroup.num(list.count))) ‹").font(.app(size: 13, weight: .bold)).foregroundColor(p.primary)
+                        .frame(minHeight: 32)
+                }
+                .buttonStyle(Pressable())
+            }
+            if s == .inshad {
+                VStack(spacing: 0) {
+                    ForEach(Array(list.prefix(5).enumerated()), id: \.1.id) { i, e in
+                        if i > 0 { Rectangle().fill(p.b100).frame(height: 1) }
+                        inshadRow(e)
+                    }
+                }
+                .card()
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(list.prefix(12)) { e in
+                            switch s {
+                            case .books: bookTile(e)
+                            case .lessons: lessonTile(e)
+                            default: workTile(e)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 2)
+                }
+                .padding(.horizontal, -16)
+            }
+        }
+    }
+
+    private func icon(_ e: LibEntry) -> String {
+        if e.type == .series || e.lead.kind == "audio" { return "waveform" }
+        if e.lead.kind == "link" { return "link" }
+        return "book"
+    }
+
+    private func workTile(_ e: LibEntry) -> some View {
+        Button { open(e) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: icon(e)).font(.app(size: 26)).foregroundColor(p.primary)
+                    .frame(maxWidth: .infinity).frame(height: 84)
+                    .background(p.b50)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(e.title).font(.display(size: 13, weight: .bold)).foregroundColor(p.b800)
+                        .lineLimit(2).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Text(LibGroup.formatsLine(e)).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
+                }
+                .padding(10)
+                .frame(height: 84, alignment: .topLeading)
+            }
+            .frame(width: 150)
+            .background(p.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.b100, lineWidth: 1))
         }
         .buttonStyle(Pressable())
     }
 
-    // MARK: بطاقةُ المادّة — كبطاقة الموقع
+    private func lessonTile(_ e: LibEntry) -> some View {
+        let series = e.type == .series
+        let fresh = series && LibGroup.fresh(e.latest)
+        let badge = series ? (fresh ? "جديد" : LibGroup.episodes(e.items.count)) : (e.lead.kind == "audio" ? "تسجيل" : LibGroup.label(e.lead.kind))
+        let meta = series ? "\(LibGroup.episodes(e.items.count)) · آخرها \(LibGroup.dayMonth(e.latest))" : (e.author.isEmpty ? LibGroup.formatsLine(e) : e.author)
+        return Button { open(e) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: icon(e)).foregroundColor(.white)
+                        .frame(width: 40, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(deep))
+                    Spacer()
+                    Text(badge).font(.app(size: 12, weight: .bold))
+                        .foregroundColor(fresh ? p.gold600 : p.b700)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(fresh ? p.gold500.opacity(0.15) : p.b50))
+                }
+                Text(e.title).font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Text(meta).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
+            }
+            .padding(14)
+            .frame(width: 220, height: 150, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.b100, lineWidth: 1))
+        }
+        .buttonStyle(Pressable())
+    }
 
-    private func card(_ item: LibItem) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                if let u = absURL(item.cover) {
-                    AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { p.b50 }
-                        .frame(width: 56, height: 80)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+    private func bookTile(_ e: LibEntry) -> some View {
+        let cover = e.items.first { !$0.cover.isEmpty }.flatMap { absURL($0.cover) }
+        return Button { open(e) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Group {
+                    if let cover {
+                        AsyncImage(url: cover) { $0.resizable().scaledToFill() } placeholder: { p.sand100 }
+                    } else {
+                        Text(e.title).font(.display(size: 12, weight: .bold)).foregroundColor(p.b800)
+                            .lineLimit(4).multilineTextAlignment(.leading)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                            .background(p.sand100)
+                    }
+                }
+                .frame(width: 112, height: 150)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.sand300.opacity(0.5), lineWidth: 1))
+                if cover != nil {
+                    Text(e.title).font(.app(size: 13, weight: .bold)).foregroundColor(p.b800).lineLimit(2)
+                }
+                Text(e.author.isEmpty ? LibGroup.formatsLine(e) : e.author).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
+            }
+            .frame(width: 112, alignment: .leading)
+        }
+        .buttonStyle(Pressable())
+    }
+
+    private func inshadRow(_ e: LibEntry) -> some View {
+        Button { open(e) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: e.lead.kind == "link" ? "link" : "play.fill").font(.app(size: 14)).foregroundColor(p.primary)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(p.b50))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                    Text([e.author, LibGroup.formatsLine(e)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: صفحةُ الرفّ ونتائجُ البحث
+
+    @ViewBuilder
+    private func shelfPage(_ lib: LibraryData, _ id: String) -> some View {
+        let entries = LibGroup.entries(lib.items)
+        let shelves = shelved(entries)
+        let favs = LibGroup.sorted(entries.filter(\.favorite), by: sort)
+        let shelf = LibShelf(rawValue: id)
+        let title = id == "fav" ? "المحفوظة" : shelf?.title ?? ""
+        let note = id == "fav" ? "ما حفظتَه عندك بالنجمة من قائمة «⋯»" : shelf?.note ?? ""
+        let base = id == "fav" ? favs : shelf.flatMap { shelves[$0] } ?? []
+        let term = q.trimmingCharacters(in: .whitespaces)
+        backButton
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
+            if !note.isEmpty { Text(note).font(.app(size: 12)).foregroundColor(p.b600) }
+        }
+        searchRow("ابحث في \(title)…")
+        chips(lib, shelves: shelves, favs: favs.count)
+        results(term.isEmpty ? base : base.filter { LibGroup.matches($0, term) }, suras: [],
+                empty: !term.isEmpty ? "لا نتائج مطابقة لبحثك." : id == "fav" ? "لم تحفظ شيئاً بعد — احفظ ما تحبّ من قائمة «⋯» في بطاقته." : "لا موادّ هنا بعد.")
+    }
+
+    @ViewBuilder
+    private func results(_ list: [LibEntry], suras: [LibItem], empty: String) -> some View {
+        if !suras.isEmpty {
+            sectionTitle("من القرآن الكريم")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(suras) { s in suraTile(s, mine: false) }
+            }
+        }
+        if list.isEmpty && suras.isEmpty {
+            EmptyCard(text: empty)
+        } else {
+            ForEach(list) { entryCard($0) }
+        }
+    }
+
+    /// بطاقةُ القائمة: غلافٌ ورمز، والعنوانُ والمؤلّفُ وسطرُ الصيغ، وأزرارُ «اقرأ · استمع · الملفّ»، و«⋯».
+    private func entryCard(_ e: LibEntry) -> some View {
+        let cover = e.items.first { !$0.cover.isEmpty }.flatMap { absURL($0.cover) }
+        let left = e.items.map(\.whereLeft).first { !$0.isEmpty } ?? ""
+        let meta = e.type == .series
+            ? "\(LibGroup.episodes(e.items.count)) · آخرها \(LibGroup.dayMonth(e.latest))"
+            : ([LibGroup.formatsLine(e), e.type == .single ? e.lead.prettySize : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+        return HStack(alignment: .top, spacing: 12) {
+            Group {
+                if let cover {
+                    AsyncImage(url: cover) { $0.resizable().scaledToFill() } placeholder: { p.b50 }
                 } else {
-                    Text(item.icon).font(.app(size: 24))
-                        .frame(width: 56, height: 80)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: 8) {
-                        Text(item.title).font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button {
-                            Task { await repo.setFavorite(item.id, !item.favorite) }
-                        } label: {
-                            Text("★").font(.app(size: 16))
-                                .foregroundColor(item.favorite ? Color(hex: 0xF59E0B) : p.b200)
-                                .frame(width: 30, height: 30)
-                                .tapArea(7)
-                        }
-                        .accessibilityLabel(item.favorite ? "أزلها من المحفوظة" : "احفظها عندك")
-                    }
-                    if !item.author.isEmpty {
-                        Text(item.author).font(.app(size: 12)).foregroundColor(p.b500).lineLimit(1).padding(.top, 2)
-                    }
-                    Flow(spacing: 4, lineSpacing: 4) {
-                        Chip(text: item.category.isEmpty ? "عام" : item.category)
-                        Text(item.kindLabel)
-                            .font(.app(size: 11, weight: .semibold)).foregroundColor(p.b600)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Capsule().fill(p.b100))
-                        if item.hasText {
-                            Text("📖 مع النصّ")
-                                .font(.app(size: 11, weight: .semibold)).foregroundColor(p.gold600)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Capsule().fill(p.gold500.opacity(0.15)))
-                        }
-                        if !item.prettySize.isEmpty { Chip(text: item.prettySize) }
-                        if !item.whereLeft.isEmpty {
-                            Text(item.whereLeft)
-                                .font(.app(size: 11, weight: .semibold)).foregroundColor(p.b700)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Capsule().fill(p.b100))
-                        }
-                    }
-                    .padding(.top, 6)
+                    Image(systemName: icon(e)).font(.app(size: 20)).foregroundColor(p.primary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(p.b50)
                 }
             }
-            if !item.description.isEmpty {
-                Text(item.description).font(.app(size: 12)).foregroundColor(p.b600)
-                    .lineLimit(3).lineSpacing(3)
-                    .padding(.top, 12)
+            .frame(width: 56, height: 76)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.b100, lineWidth: 1))
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                (e.favorite ? Text("★ ").foregroundColor(Color(hex: 0xF59E0B)) : Text(""))
+                    .font(.display(size: 14, weight: .bold))
+                + Text(e.title).font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
+                if !e.author.isEmpty {
+                    Text(e.author).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
+                }
+                (Text(meta) + Text(left.isEmpty ? "" : " · " + left).fontWeight(.semibold).foregroundColor(p.b700))
+                    .font(.app(size: 12)).foregroundColor(p.b600)
+                Flow(spacing: 8, lineSpacing: 8) {
+                    if e.type == .series {
+                        actionButton("الحلقات", primary: true) { open(e) }
+                    } else {
+                        ForEach(Array(e.items.enumerated()), id: \.1.id) { i, it in
+                            actionButton(e.type == .single && it.kind == "link" ? "افتح الرابط" : LibGroup.action(it.kind), primary: i == 0) { open(it) }
+                        }
+                    }
+                }
+                .padding(.top, 4)
             }
-            HStack(spacing: 8) {
-                Button { open(item) } label: {
-                    Text(item.openLabel).font(.app(size: 12.5, weight: .bold)).foregroundColor(.white)
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(p.primary))
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            moreMenu(e)
+        }
+        .padding(12)
+        .card()
+    }
+
+    private func actionButton(_ label: String, primary: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(label).font(.app(size: 13, weight: .bold))
+                .foregroundColor(primary ? .white : p.b700)
+                .padding(.horizontal, 16).frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: 10).fill(primary ? p.primary : p.b50))
+        }
+        .buttonStyle(Pressable())
+    }
+
+    /// «⋯»: الحفظُ بالنجمة، وللمشرف تعديلُ كلّ صيغةٍ وحذفُها (والسلسلةُ صفحةُ حلقاتها).
+    private func moreMenu(_ e: LibEntry) -> some View {
+        Menu {
+            Button(e.favorite ? "★ أزلها من المحفوظة" : "☆ احفظها عندك") {
+                Task {
+                    if e.favorite { for it in e.items where it.favorite { await repo.setFavorite(it.id, false) } }
+                    else { await repo.setFavorite(e.lead.id, true) }
+                }
+            }
+            if e.type == .series {
+                if isAdmin { Section("للمشرف") { Button("إدارة الحلقات") { page = .series(e.lead.id) } } }
+            } else if e.items.contains(where: \.canManage) {
+                Section("للمشرف") {
+                    ForEach(e.items.filter(\.canManage)) { it in
+                        let what = e.type == .single ? "المادّة" : LibGroup.noun(it.kind)
+                        Button("تعديل \(what)") { shell.goWeb("/library?shelf=\(LibGroup.shelf(e).rawValue)") }
+                        Button("حذف \(what)…", role: .destructive) { removing = it }
+                    }
+                }
+            }
+        } label: {
+            Text("⋯").font(.app(size: 20, weight: .bold)).foregroundColor(p.b700)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("المزيد: \(e.title)")
+    }
+
+    // MARK: صفحةُ السلسلة
+
+    @ViewBuilder
+    private func seriesPage(_ lib: LibraryData, _ id: String) -> some View {
+        let entries = LibGroup.entries(lib.items)
+        backButton
+        if let s = entries.first(where: { $0.type == .series && $0.items.contains { $0.id == id } }) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    Image(systemName: "waveform").font(.app(size: 24)).foregroundColor(.white)
+                        .frame(width: 56, height: 56)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.1)))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(s.title).font(.display(size: 20, weight: .bold)).foregroundColor(.white)
+                        Text([s.author, s.category].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.app(size: 13)).foregroundColor(.white.opacity(0.85))
+                    }
+                }
+                Button { open(s.lead) } label: {
+                    Label("استمع إلى الحلقة الأحدث", systemImage: "play.fill")
+                        .font(.app(size: 15, weight: .bold)).foregroundColor(deep)
+                        .frame(maxWidth: .infinity).frame(height: 48)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white))
                 }
                 .buttonStyle(Pressable())
-                Text("تم الفتح \(item.hits)" + (item.createdAt.map { " · " + Clock.ago($0) } ?? ""))
-                    .font(.app(size: 11)).foregroundColor(p.b400)
-                Spacer(minLength: 0)
-                if item.canManage {
-                    Button("تعديل") { shell.goWeb("/library") }
-                        .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
+            }
+            .padding(20)
+            .background(RoundedRectangle(cornerRadius: 18).fill(deep))
+
+            HStack(alignment: .firstTextBaseline) {
+                sectionTitle("الحلقات")
+                Spacer()
+                Text("\(LibGroup.episodes(s.items.count)) · الأحدث أوّلاً").font(.app(size: 13)).foregroundColor(p.b600)
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(s.items.enumerated()), id: \.1.id) { i, it in
+                    if i > 0 { Rectangle().fill(p.b100).frame(height: 1) }
+                    episodeRow(it, first: i == 0)
                 }
             }
-            .padding(.top, 12)
+            .card()
+
+            let others = entries.filter { $0.type == .series && $0.key != s.key }
+            if !others.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("سلاسل أخرى").font(.display(size: 14, weight: .bold)).foregroundColor(p.b700)
+                    Flow(spacing: 8, lineSpacing: 8) {
+                        ForEach(others) { o in
+                            actionButton("\(o.title) (\(LibGroup.episodes(o.items.count)))", primary: false) { page = .series(o.lead.id) }
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(p.b200, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            }
+        } else {
+            EmptyCard(text: "لم تُوجد هذه السلسلة — لعلّ حلقاتها حُذفت.")
         }
-        .padding(16)
-        .card()
+    }
+
+    private func episodeRow(_ it: LibItem, first: Bool) -> some View {
+        HStack(spacing: 4) {
+            Button { open(it) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "play.fill").font(.app(size: 14)).foregroundColor(p.primary)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(p.b50))
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            (it.favorite ? Text("★ ").foregroundColor(Color(hex: 0xF59E0B)) : Text(""))
+                            + Text(it.createdAt.map(LibGroup.weekdayDate) ?? it.title).foregroundColor(p.b800)
+                            if first, let d = it.createdAt, LibGroup.fresh(d) {
+                                Text("جديد").font(.app(size: 11, weight: .bold)).foregroundColor(p.gold600)
+                                    .padding(.horizontal, 8).padding(.vertical, 2)
+                                    .background(RoundedRectangle(cornerRadius: 8).fill(p.gold500.opacity(0.15)))
+                            }
+                        }
+                        .font(.app(size: 15, weight: .bold))
+                        let sub = !it.whereLeft.isEmpty ? it.whereLeft : !it.description.isEmpty ? it.description : it.author
+                        if !sub.isEmpty { Text(sub).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, 12).padding(.leading, 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Menu {
+                Button(it.favorite ? "★ أزلها من المحفوظة" : "☆ احفظها عندك") {
+                    Task { await repo.setFavorite(it.id, !it.favorite) }
+                }
+                if it.canManage {
+                    Section("للمشرف") {
+                        Button("تعديل الحلقة") { shell.goWeb("/library?series=\(it.id)") }
+                        Button("حذف…", role: .destructive) { removing = it }
+                    }
+                }
+            } label: {
+                Text("⋯").font(.app(size: 20, weight: .bold)).foregroundColor(p.b700)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("المزيد: \(it.title)")
+            .padding(.trailing, 6)
+        }
+    }
+
+    // MARK: صفحةُ القرآن الكريم
+
+    @ViewBuilder
+    private func quranPage(_ lib: LibraryData) -> some View {
+        let suras = lib.items.filter { $0.quranSura > 0 }.sorted { $0.quranSura < $1.quranSura }
+        let term = q.trimmingCharacters(in: .whitespaces)
+        backButton
+        HStack(spacing: 12) {
+            quranIcon(48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("القرآن الكريم").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
+                Text("\(LibGroup.num(suras.count)) سورة — بخطّ المصحف وتكبير الخطّ").font(.app(size: 12)).foregroundColor(p.b600)
+            }
+        }
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundColor(p.b500)
+            TextField("ابحث عن سورةٍ باسمها أو رقمها", text: $q).font(.app(size: 15))
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.b200, lineWidth: 1))
+
+        if term.isEmpty {
+            khatmaCard(suras)
+            if let last = suras.filter({ $0.progressAt != nil }).max(by: { ($0.progressAt ?? .distantPast) < ($1.progressAt ?? .distantPast) }) {
+                Button { open(last) } label: {
+                    HStack(spacing: 12) {
+                        Text(LibGroup.num(last.quranSura)).font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
+                            .frame(width: 44, height: 44)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(p.gold500.opacity(0.15)))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("تابعِ القراءة · آخرُ سورةٍ فتحتها").font(.app(size: 12)).foregroundColor(p.b600)
+                            Text(last.title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("‹").foregroundColor(p.b400)
+                    }
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(p.gold500.opacity(0.05)))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.gold500.opacity(0.4), lineWidth: 1))
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+        let shown = term.isEmpty ? suras : suras.filter { Arabic.contains($0.title, term) || "\($0.quranSura)" == term || LibGroup.num($0.quranSura) == term }
+        if shown.isEmpty {
+            EmptyCard(text: "لا سورةَ بهذا الاسم.")
+        } else {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(shown) { s in suraTile(s, mine: khatma?.sura == s.quranSura) }
+            }
+        }
+    }
+
+    /// «ختمتي» — موضعُ الختمة في الخادم، يتّصل بين الموقع والتطبيقين. وتُقرأ السورةُ منها بقارئ
+    /// الموقع (`?from=khatma`) فهو الذي يُقدّم الختمةَ بالقراءة ويُتمّها.
+    @ViewBuilder
+    private func khatmaCard(_ suras: [LibItem]) -> some View {
+        let sura = suras.first { $0.quranSura == (khatma?.sura ?? 1) }
+        if let sura {
+            Button { shell.goWeb("/library/\(sura.id)?from=khatma") } label: {
+                HStack(spacing: 12) {
+                    Text(LibGroup.num(sura.quranSura)).font(.app(size: 13, weight: .bold)).foregroundColor(.white)
+                        .frame(width: 44, height: 44)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(p.primary))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("ختمتي" + ((khatma?.completed ?? 0) > 0 ? " · أتممتَ \(khatmaCount(khatma?.completed ?? 0)) قبلها" : ""))
+                            .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
+                        Text(khatma == nil ? "ابدأ ختمةً من سورة الفاتحة" : sura.title)
+                            .font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                        if let k = khatma {
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(p.b100)
+                                    Capsule().fill(p.gold500).frame(width: max(4, g.size.width * k.progress))
+                                }
+                            }
+                            .frame(height: 6)
+                            .padding(.top, 3)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let k = khatma {
+                        Text("\(LibGroup.num(Int((k.progress * 100).rounded())))٪").font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
+                    }
+                    Text("‹").foregroundColor(p.b400)
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 16).fill(p.b50.opacity(0.6)))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.b200, lineWidth: 1))
+            }
+            .buttonStyle(Pressable())
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func khatmaCount(_ n: Int) -> String {
+        if n == 1 { return "ختمةً واحدة" }
+        if n == 2 { return "ختمتين" }
+        if (3...10).contains(n) { return "\(LibGroup.num(n)) ختمات" }
+        return "\(LibGroup.num(n)) ختمة"
+    }
+
+    private func suraTile(_ s: LibItem, mine: Bool) -> some View {
+        Button { open(s) } label: {
+            HStack(spacing: 10) {
+                Text(LibGroup.num(s.quranSura)).font(.app(size: 11, weight: .bold))
+                    .foregroundColor(mine ? .white : p.b700)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(mine ? p.primary : p.b50))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(s.title.replacingOccurrences(of: "سورة ", with: ""))
+                        .font(.app(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                    if !s.description.isEmpty {
+                        Text(s.description).font(.app(size: 11)).foregroundColor(p.b600).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 56)
+            .background(RoundedRectangle(cornerRadius: 12).fill(mine ? p.b50.opacity(0.7) : p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(mine ? p.b300 : p.b100, lineWidth: 1))
+        }
+        .buttonStyle(Pressable())
+    }
+
+    // MARK: الفتح
+
+    private func open(_ e: LibEntry) {
+        if e.type == .series { page = .series(e.lead.id) } else { open(e.lead) }
     }
 
     private func open(_ item: LibItem) {
@@ -449,11 +935,4 @@ struct LibraryView: View {
         }
         shell.go("/library/\(item.id)")
     }
-}
-
-/// بابٌ من أبواب المكتبة في العرض «بالأبواب».
-struct LibSection: Identifiable {
-    let name: String
-    let items: [LibItem]
-    var id: String { name }
 }
