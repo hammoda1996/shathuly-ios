@@ -85,7 +85,7 @@ enum Api {
 @MainActor
 final class Repo: ObservableObject {
     @Published private(set) var snap: Snapshot? {
-        didSet { Typeface.scale = CGFloat(snap?.fontScale ?? 100) / 100 }
+        didSet { Typeface.userScale = CGFloat(snap?.fontScale ?? 100) / 100 }
     }
     @Published private(set) var home: HomeData?
     @Published private(set) var refreshing = false

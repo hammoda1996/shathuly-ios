@@ -532,6 +532,7 @@ struct Ghost: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
+                .tapArea(8)
         }
         .buttonStyle(Pressable())
         .disabled(!enabled)

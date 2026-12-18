@@ -480,7 +480,9 @@ struct ChatView: View {
             } label: {
                 Image(systemName: "ellipsis.circle").font(.app(size: 20)).foregroundColor(p.b500)
                     .frame(width: 36, height: 36)
+                    .tapArea(4)
             }
+            .accessibilityLabel("خيارات المحادثة")
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(p.surface)
@@ -498,7 +500,10 @@ struct ChatView: View {
             if model.canPin {
                 Button { Task { if let e = await model.pin(nil) { note = e } } } label: {
                     Image(systemName: "xmark").font(.app(size: 12, weight: .bold)).foregroundColor(p.b400)
+                        .frame(width: 30, height: 30)
+                        .tapArea(7)
                 }
+                .accessibilityLabel("إلغاء التثبيت")
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -716,7 +721,12 @@ struct ChatView: View {
                             if editing != nil { text = "" }
                             replyTo = nil
                             editing = nil
-                        } label: { Image(systemName: "xmark").foregroundColor(p.b400) }
+                        } label: {
+                            Image(systemName: "xmark").foregroundColor(p.b400)
+                                .frame(width: 30, height: 30)
+                                .tapArea(7)
+                        }
+                        .accessibilityLabel(editing != nil ? "إلغاء التعديل" : "إلغاء الردّ")
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(p.b50)
@@ -735,8 +745,10 @@ struct ChatView: View {
                             .rotationEffect(.degrees(editing != nil ? 0 : 180))
                             .frame(width: 40, height: 40)
                             .background(Circle().fill(p.primary.opacity(canSend ? 1 : 0.4)))
+                            .tapArea(2)
                     }
                     .disabled(!canSend)
+                    .accessibilityLabel(editing != nil ? "حفظ التعديل" : "إرسال")
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)
             }

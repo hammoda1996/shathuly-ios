@@ -104,6 +104,14 @@ struct RootView: View {
     @ObservedObject private var audio = Audio.shared
     /// لوحةُ المفاتيح ظاهرة — فيُخفى الشريطُ السفليّ تحت الشاشات الأصليّة.
     @State private var keyboard = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// مفتاحُ إعادة الرسم حين يتغيّر حجمُ الخطّ — ويُحدَّث به عاملُ حجم نصّ الجهاز قبل رسم الشاشات.
+    private var textKey: String {
+        Typeface.systemScale = Typeface.factor(typeSize)
+        return "\(repo.snap?.fontScale ?? 100)-\(Typeface.scale)"
+    }
 
     /// الشاشةُ الأصليّةُ المعروضة — لمن في جهازه جلسة.
     private var native: Native? {
@@ -192,8 +200,10 @@ struct RootView: View {
             }
             /* صفحةُ الموقع تتدبّر لوحةَ المفاتيح بنفسها، والشاشاتُ الأصليّةُ ترتفع فوقها */
             .ignoresSafeArea(native == nil ? .keyboard : [])
-            /* «حجم الخط»: تُرسم الشاشاتُ من جديد بالحجم المختار (والصفحةُ نفسُها في الذاكرة) */
-            .id(repo.snap?.fontScale ?? 100)
+            /* «حجم الخط» وحجمُ نصّ الجهاز: تُرسم الشاشاتُ من جديد بالحجم المختار */
+            .id(textKey)
+            /* «تقليل الحركة» في إعدادات الجهاز: بلا حركاتٍ في الشاشات الأصليّة */
+            .transaction { if reduceMotion { $0.animation = nil } }
             .animation(.easeOut(duration: 0.18), value: showBar)
 
             if shell.firstLoad && native == nil {

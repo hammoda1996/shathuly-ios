@@ -178,6 +178,7 @@ struct MajalisView: View {
             } label: {
                 Image(systemName: "square.and.arrow.up").font(.app(size: 16)).foregroundColor(p.b500)
                     .frame(width: 36, height: 36)
+                    .tapArea(4)
             }
             .buttonStyle(Pressable())
             .accessibilityLabel("مشاركة مجالس \(c.name)")
@@ -236,6 +237,7 @@ struct MajalisView: View {
                 } label: {
                     Image(systemName: "square.and.arrow.up").font(.app(size: 15)).foregroundColor(p.b500)
                         .frame(width: 34, height: 34)
+                        .tapArea(5)
                 }
                 .buttonStyle(Pressable())
                 .accessibilityLabel("مشاركة \(m.title)")
@@ -343,6 +345,7 @@ struct PillButton: View {
                 .foregroundColor(primary ? .white : p.b700)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 12).fill(primary ? p.primary : p.b50))
+                .tapArea(7)
         }
         .buttonStyle(Pressable())
     }
@@ -490,7 +493,9 @@ struct MajalisRemind: View {
                                     .foregroundColor(p.b800)
                                     .lineLimit(1)
                             }
+                            .tapArea(9)
                         }
+                        .accessibilityAddTraits(on ? .isSelected : [])
                         .buttonStyle(.plain)
                         .disabled(busy || city.isEmpty)
                         Spacer(minLength: 4)
@@ -508,7 +513,9 @@ struct MajalisRemind: View {
                                 .padding(.horizontal, 9).padding(.vertical, 5)
                                 .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.b100, lineWidth: 1))
+                                .tapArea(9)
                             }
+                            .accessibilityLabel("وقت التذكير: \(label(before))")
                             .disabled(busy)
                         }
                     }

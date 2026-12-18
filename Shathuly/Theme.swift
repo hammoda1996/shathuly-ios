@@ -17,7 +17,24 @@ extension Color {
 /// وبقياسٍ ثابتٍ كـ`.system(size:)` — فلا تكبر الصفحاتُ مع خطّ الجهاز فيختلّ تخطيطها.
 enum Typeface {
     /// «حجم الخط» من «حسابي» (`font_scale`: ٩٠–١٣٠) — يكبر به كلُّ نصٍّ في التطبيق كما يكبر الموقع.
-    static var scale: CGFloat = 1
+    static var userScale: CGFloat = 1
+    /// حجمُ النصّ في إعدادات الآيفون (Dynamic Type) — فمن كبّر خطَّ جهازه كبر له التطبيق أيضاً.
+    static var systemScale: CGFloat = 1
+    /// كلاهما معاً (فيصغر «صغير» ويكبر «كبير» على أيّ حجمٍ للجهاز)، وأقصاه ١٣٠٪ كأكبر
+    /// «حجم الخط» في الموقع — فلا ينكسر التخطيط.
+    static var scale: CGFloat { min(1.3, max(0.85, userScale * systemScale)) }
+
+    static func factor(_ size: DynamicTypeSize) -> CGFloat {
+        switch size {
+        case .xSmall: return 0.9
+        case .small: return 0.94
+        case .medium: return 0.97
+        case .large: return 1
+        case .xLarge: return 1.1
+        case .xxLarge: return 1.2
+        default: return 1.3
+        }
+    }
 
     static func body(_ w: Font.Weight) -> String {
         switch w {
@@ -186,6 +203,12 @@ struct CardSkin: ViewModifier {
 
 extension View {
     func card(edge: Color? = nil) -> some View { modifier(CardSkin(edge: edge)) }
+
+    /// يوسّع مساحةَ اللمس حولَ زرٍّ صغير (إرشادُ آبل: ٤٤ نقطةً على الأقلّ) دون أن يتغيّر شكلُه
+    /// ولا مكانُه — حشوةٌ للّمس ثمّ حشوةٌ سالبةٌ تُرجع المقاس.
+    func tapArea(_ extra: CGFloat = 6) -> some View {
+        padding(extra).contentShape(Rectangle()).padding(-extra)
+    }
 }
 
 /// رقاقةٌ صغيرة — للمقدار والباب.

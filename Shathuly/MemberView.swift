@@ -132,6 +132,7 @@ struct MemberView: View {
                     Button {
                         if let u = absURL(m.avatar) { shown = Shown(url: u) }
                     } label: { Avatar(url: m.avatar, size: 72) }
+                    .accessibilityLabel("صورة \(m.name) — اضغط لتكبيرها")
                     .buttonStyle(Pressable())
                     if m.online {
                         Circle().fill(Color(hex: 0x10B981))

@@ -262,7 +262,9 @@ struct NowPlayingBar: View {
                     .foregroundColor(.white)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(p.primary))
+                    .tapArea(5)
             }
+            .accessibilityLabel(audio.playing ? "إيقافٌ مؤقّت" : "تشغيل")
             Button { shell.go(audio.page) } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text((audio.isLive ? "🔴 " : "🎧 ") + audio.title).font(.app(size: 13, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
@@ -275,7 +277,9 @@ struct NowPlayingBar: View {
             Button { audio.stop() } label: {
                 Image(systemName: "xmark").font(.app(size: 13, weight: .bold)).foregroundColor(p.b400)
                     .frame(width: 30, height: 30)
+                    .tapArea(7)
             }
+            .accessibilityLabel("إيقاف التشغيل وإغلاق المشغّل")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(p.surface)
@@ -363,7 +367,9 @@ struct BookView: View {
                             .foregroundColor(.white)
                             .frame(width: 40, height: 40)
                             .background(Circle().fill(Color.black.opacity(0.45)))
+                            .tapArea(2)
                     }
+                    .accessibilityLabel("الخروج من ملء الشاشة")
                     .padding(14)
                 }
             } else if let pdfURL, item == nil || item?.kind == "pdf" {
@@ -433,10 +439,14 @@ struct BookView: View {
                 Image(systemName: favorite ? "star.fill" : "star")
                     .foregroundColor(favorite ? p.gold500 : p.b400)
                     .frame(width: 34, height: 34)
+                    .tapArea(5)
             }
+            .accessibilityLabel(favorite ? "أزلها من المحفوظة" : "احفظها عندك")
             Button { share(Site.origin + "/library/\(item.id)") } label: {
                 Image(systemName: "square.and.arrow.up").foregroundColor(p.b500).frame(width: 34, height: 34)
+                    .tapArea(5)
             }
+            .accessibilityLabel("مشاركة")
         }
     }
 
@@ -517,8 +527,8 @@ struct BookView: View {
             .font(.app(size: 11)).foregroundColor(p.b500)
             .environment(\.layoutDirection, .leftToRight)
             HStack(spacing: 14) {
-                skipButton("-٣٠") { if mine { audio.skip(-30) } }
-                skipButton("-١٠") { if mine { audio.skip(-10) } }
+                skipButton("-٣٠", "رجوعٌ ثلاثين ثانية") { if mine { audio.skip(-30) } }
+                skipButton("-١٠", "رجوعٌ عشر ثوانٍ") { if mine { audio.skip(-10) } }
                 Button {
                     if mine { audio.toggle() } else { start(item) }
                 } label: {
@@ -528,8 +538,9 @@ struct BookView: View {
                         .background(Circle().fill(p.primary))
                 }
                 .buttonStyle(Pressable())
-                skipButton("+١٠") { if mine { audio.skip(10) } }
-                skipButton("+٣٠") { if mine { audio.skip(30) } }
+                .accessibilityLabel(mine && audio.playing ? "إيقافٌ مؤقّت" : "تشغيل")
+                skipButton("+١٠", "تقدّمٌ عشر ثوانٍ") { if mine { audio.skip(10) } }
+                skipButton("+٣٠", "تقدّمٌ ثلاثين ثانية") { if mine { audio.skip(30) } }
             }
             .environment(\.layoutDirection, .leftToRight)
             HStack(spacing: 6) {
@@ -551,13 +562,14 @@ struct BookView: View {
         }
     }
 
-    private func skipButton(_ label: String, _ tap: @escaping () -> Void) -> some View {
+    private func skipButton(_ label: String, _ spoken: String, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             Text(label).font(.app(size: 12, weight: .bold)).foregroundColor(p.b700)
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(p.b50))
         }
         .buttonStyle(Pressable())
+        .accessibilityLabel(spoken)
     }
 
     /// زرّا الخطّ كالموقع: «أ» صغيرة تصغّر، و«أ» كبيرة تكبّر.
@@ -567,14 +579,18 @@ struct BookView: View {
                 Text("أ").font(.app(size: 12, weight: .bold)).foregroundColor(p.b700)
                     .frame(minWidth: 36, minHeight: 36)
                     .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
+                    .tapArea(4)
             }
             .disabled(textSize <= Self.sizes.first!)
+            .accessibilityLabel("تصغير الخطّ")
             Button { textSize = Self.sizes.first { $0 > textSize } ?? textSize } label: {
                 Text("أ").font(.app(size: 18, weight: .bold)).foregroundColor(p.b700)
                     .frame(minWidth: 36, minHeight: 36)
                     .background(RoundedRectangle(cornerRadius: 8).fill(p.b50))
+                    .tapArea(4)
             }
             .disabled(textSize >= Self.sizes.last!)
+            .accessibilityLabel("تكبير الخطّ")
         }
         .buttonStyle(Pressable())
     }

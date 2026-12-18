@@ -385,6 +385,8 @@ struct LibraryView: View {
                         } label: {
                             Text("★").font(.app(size: 16))
                                 .foregroundColor(item.favorite ? Color(hex: 0xF59E0B) : p.b200)
+                                .frame(width: 30, height: 30)
+                                .tapArea(7)
                         }
                         .accessibilityLabel(item.favorite ? "أزلها من المحفوظة" : "احفظها عندك")
                     }

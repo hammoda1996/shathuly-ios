@@ -262,11 +262,11 @@ struct PrayerView: View {
                 HStack(spacing: 10) {
                     Text(names[i]).font(.app(size: 14, weight: .bold)).foregroundColor(p.b800)
                     Spacer()
-                    stepper("−") { adjust[i] = max(-adjustMax, adjust[i] - 1) }
+                    stepper("−", "قدّم \(names[i]) دقيقة") { adjust[i] = max(-adjustMax, adjust[i] - 1) }
                     Text(adjust[i] == 0 ? "بلا ضبط" : adjust[i] > 0 ? "+\(adjust[i]) د" : "−\(-adjust[i]) د")
                         .font(.app(size: 13, weight: .semibold)).foregroundColor(p.b600)
                         .frame(width: 70)
-                    stepper("+") { adjust[i] = min(adjustMax, adjust[i] + 1) }
+                    stepper("+", "أخّر \(names[i]) دقيقة") { adjust[i] = min(adjustMax, adjust[i] + 1) }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: 14).stroke(p.b100, lineWidth: 1))
@@ -282,13 +282,15 @@ struct PrayerView: View {
         .card()
     }
 
-    private func stepper(_ label: String, _ tap: @escaping () -> Void) -> some View {
+    private func stepper(_ label: String, _ spoken: String, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             Text(label).font(.app(size: 16, weight: .bold)).foregroundColor(p.b700)
                 .frame(width: 34, height: 30)
                 .background(RoundedRectangle(cornerRadius: 10).stroke(p.b200, lineWidth: 1))
+                .tapArea(7)
         }
         .buttonStyle(Pressable())
+        .accessibilityLabel(spoken)
     }
 
     // MARK: قطع

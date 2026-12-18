@@ -319,6 +319,7 @@ struct SelectBox: View {
         .frame(maxWidth: wide ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.b200, lineWidth: 1))
+        .tapArea(6)
     }
 }
 
@@ -353,8 +354,10 @@ struct TextToggle: View {
                 .foregroundColor(on ? (onFg ?? p.b700) : p.b500)
                 .padding(.horizontal, 10).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 12).fill(on ? (onBg ?? p.b50) : Color.clear))
+                .tapArea(7)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -370,7 +373,7 @@ struct TopBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Button { shell.go("/dashboard") } label: {
-                Image("Logo").resizable().scaledToFit().frame(width: 36, height: 36)
+                Image("Logo").resizable().scaledToFit().frame(width: 36, height: 36).tapArea(4)
             }
             .buttonStyle(Pressable())
             .accessibilityLabel(Site.name)
@@ -379,7 +382,7 @@ struct TopBar: View {
             icon("bell", "التنبيهات", on: shell.path == "/notifications") { shell.go("/notifications") }
             icon(shell.dark ? "sun.max" : "moon", "الوضع الليلي") { shell.toggleDark() }
             Button { shell.go("/profile") } label: {
-                Avatar(url: repo.snap?.avatar ?? "", size: 34)
+                Avatar(url: repo.snap?.avatar ?? "", size: 34).tapArea(5)
             }
             .buttonStyle(Pressable())
             .accessibilityLabel("حسابي")
@@ -409,8 +412,10 @@ struct TopBar: View {
                 .foregroundColor(on ? p.b700 : p.b400)
                 .frame(width: 38, height: 38)
                 .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.b50 : Color.clear))
+                .tapArea(3)
         }
         .buttonStyle(Pressable())
         .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
