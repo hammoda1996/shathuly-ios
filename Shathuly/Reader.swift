@@ -91,6 +91,7 @@ enum Spread {
         guard s.length > 0 else { return s }
         let storage = NSTextStorage(attributedString: s)
         let lm = NSLayoutManager()
+        lm.delegate = LineBreaks.shared
         let box = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
         box.lineFragmentPadding = 0
         lm.addTextContainer(box)
@@ -123,8 +124,19 @@ enum Spread {
     private static func space(_ c: unichar) -> Bool { c == 0x20 || c == 0xA0 }
     private static func breaks(_ c: unichar) -> Bool { c == 0x0A || c == 0x2028 || c == 0x2029 }
     /// علامةٌ (كعلامات الوقف) تقوم على المسافة التي قبلها — فلا يُفصل بينهما.
-    private static func mark(_ c: unichar) -> Bool {
+    static func mark(_ c: unichar) -> Bool {
         (0x610...0x61A).contains(c) || (0x64B...0x65F).contains(c) || c == 0x670 || (0x6D6...0x6ED).contains(c) || (0x8D3...0x8FF).contains(c)
+    }
+}
+
+/// علامةُ الوقف تتبع الكلمةَ التي قبلها: فلا يُكسر السطرُ بينهما فتنزل وحدها إلى أوّل
+/// السطر التالي. والنصُّ نفسُه لا يُمسّ.
+final class LineBreaks: NSObject, NSLayoutManagerDelegate {
+    static let shared = LineBreaks()
+
+    func layoutManager(_ lm: NSLayoutManager, shouldBreakLineByWordBeforeCharacterAt i: Int) -> Bool {
+        guard let s = lm.textStorage?.string as NSString?, i < s.length else { return true }
+        return !Spread.mark(s.character(at: i))
     }
 }
 
@@ -190,6 +202,7 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
         /* TextKit 1: مواضعُ الكلمات منه تُقرأ مباشرةً */
         let storage = NSTextStorage()
         let lm = NSLayoutManager()
+        lm.delegate = LineBreaks.shared
         lm.allowsNonContiguousLayout = false
         storage.addLayoutManager(lm)
         let box = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
