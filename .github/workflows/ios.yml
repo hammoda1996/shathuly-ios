@@ -46,7 +46,7 @@ jobs:
           set -o pipefail
           xcodebuild -project Shathuly.xcodeproj -scheme Shathuly -configuration Debug \
             -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*Shathuly/|BUILD (SUCCEEDED|FAILED)" || true
+            -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*Shathuly/|BUILD (SUCCEEDED|FAILED)" || true
           # المجلّدُ يُنشأ ولو أخفق البناء — فلا يُعتدّ إلّا بكلمة النجاح
           grep -q "BUILD SUCCEEDED" build.log
 

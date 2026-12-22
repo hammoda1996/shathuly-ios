@@ -79,7 +79,8 @@ struct SkyScene: View, Equatable {
                 dot(&c, w * s.0 / 100 + s.2, h * s.1 / 100 + s.2, s.2, .white.opacity(tw * (night ? 1 : 0.6)))
             }
         }
-        let dim = ["storm": 0.35, "rain": 0.5, "snow": 0.5, "clouds": 0.65][weather] ?? 1
+        let dims: [String: Double] = ["storm": 0.35, "rain": 0.5, "snow": 0.5, "clouds": 0.65]
+        let dim: Double = dims[weather] ?? 1
         if phase == .dawn {
             var g = c
             g.translateBy(x: w / 2, y: h - 16)
