@@ -30,6 +30,7 @@ private struct MarkShape: Shape {
     }
 
     /// الأيقوناتُ لا تنقلب في العربيّة — رُسمت لاتّجاهها.
+    @available(iOS 17.0, *)
     var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
 }
 
