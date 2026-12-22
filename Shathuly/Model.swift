@@ -41,6 +41,9 @@ struct Ref: Identifiable, Hashable {
     /// مسارٌ في الموقع (يُفتح داخل التطبيق) أو رابطٌ خارجيّ.
     let url: String
     let inside: Bool
+    /// أللتسجيل نصٌّ يُقرأ معه؟ ورقمُ ذلك النصّ إن كان مادّةً في المكتبة.
+    var hasText = false
+    var textId = ""
 
     var icon: String {
         switch kind {
@@ -67,8 +70,15 @@ struct Wird: Identifiable, Hashable {
     let weekday: Int
     /// نصُّ الورد الخاصّ (من 2.114) — فارغٌ لما سواه.
     let body: String
+    /// أيّامُ الورد الخاصّ (فارغةٌ: كلَّ يوم)، ووقتُه «17:30»، وأيُذكَّر به.
+    var days: [Int] = []
+    var atTime = ""
+    var remind = false
 
-    func onDay(_ date: String) -> Bool { weekday < 0 || weekday == Clock.weekday(date) }
+    func onDay(_ date: String) -> Bool {
+        let d = Clock.weekday(date)
+        return days.isEmpty ? weekday < 0 || weekday == d : days.contains(d)
+    }
 
     func activeOn(_ date: String) -> Bool { (createdAt.isEmpty || createdAt <= date) && onDay(date) }
 
@@ -94,7 +104,8 @@ struct Wird: Identifiable, Hashable {
                 url = r.str("link_url")
             }
             if url.isEmpty { continue }
-            refs.append(Ref(id: id, kind: kind, title: r.str("title"), url: url, inside: inside))
+            refs.append(Ref(id: id, kind: kind, title: r.str("title"), url: url, inside: inside,
+                            hasText: r.bool("has_text"), textId: r.isNull("text_id") ? "" : r.str("text_id")))
         }
         let wd = w.isNull("weekday") ? -1 : w.int("weekday", -1)
         return Wird(
@@ -109,7 +120,10 @@ struct Wird: Identifiable, Hashable {
             createdAt: String(w.str("created_at").prefix(10)),
             refs: refs,
             weekday: (0...6).contains(wd) ? wd : -1,
-            body: w.str("body")
+            body: w.str("body"),
+            days: ((w["days"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }.filter { (0...6).contains($0) },
+            atTime: w.isNull("at_time") ? "" : w.str("at_time"),
+            remind: w.bool("remind")
         )
     }
 }

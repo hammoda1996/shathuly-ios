@@ -463,6 +463,18 @@ final class Repo: ObservableObject {
         }
     }
 
+    /// ترتيبُ «أورادي الخاصّة» بالأسهم.
+    func orderMine(_ ids: [String]) async -> String? {
+        do {
+            _ = try await Api.call("PUT", "/api/me/awrad/order", body: ["ids": ids], cookie: await Api.cookie())
+            await refresh()
+            return nil
+        } catch {
+            let e = (error as? ApiError) ?? ApiError(code: 0, message: "لا اتّصال")
+            return e.offline ? "لا اتّصال — الترتيبُ يحتاج إنترنت" : e.message
+        }
+    }
+
     func deleteMine(id: String) async -> String? {
         let cookie = await Api.cookie()
         do {

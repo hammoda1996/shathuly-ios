@@ -190,6 +190,9 @@ extension Demo {
         for (i, r) in rows.enumerated() {
             var c: JSON = ["id": "c\(i)", "type": r.0, "title": r.1, "other_name": r.2, "last_message": r.3, "unread": r.4]
             c["other_online"] = r.5
+            if i == 0 { c["pinned"] = true }
+            if i == 2 { c["muted"] = true }
+            if i == 3 { c["last_mine"] = true; c["last_status"] = "read" }
             c["last_at"] = Clock.stamp(Date().addingTimeInterval(TimeInterval(-600 * (i * i + 1))))
             list.append(c)
         }
@@ -239,6 +242,10 @@ extension Demo {
 
 extension Demo {
     static let bookId = "00000000-0000-4000-8000-000000000002"
+    static func nafahat() -> JSON {
+        ["today": ["id": "n1", "kind": "hikma", "body": "نصٌّ للتجربة يظهر في مكان النفحة", "source": "المصدر"]]
+    }
+
     static let audioId = "00000000-0000-4000-8000-000000000004"
 
     /// تسجيلٌ مع نصّه وتوقيتِ كلماته (كلامٌ للتجربة لا وردٌ حقيقيّ) — للتصوير.
@@ -287,9 +294,17 @@ extension Demo {
                 m["reply_sender_id"] = "me"
                 m["reply_content"] = "بارك الله فيكم، هل يُقرأ فيه من الحكم العطائيّة؟"
             }
+            if r.0 == "m1" { m["reactions"] = [["e": "🌹", "u": "u1"], ["e": "🌹", "u": "me"], ["e": "👍", "u": "u3"]] }
+            if r.0 == "m5" { m["forwarded"] = true }
             msgs.append(m)
         }
+        msgs.append(["id": "m6", "sender_id": "u2", "content": "", "created_at": "2026-12-16T15:20:00.000Z", "kind": "voice",
+                     "audio_url": "/api/uploads/demo.m4a", "audio_ms": 47000])
+        msgs.append(["id": "m7", "sender_id": "u2", "content": "", "created_at": "2026-12-16T15:21:00.000Z", "kind": "file",
+                     "file_url": "/api/uploads/demo.pdf", "file_name": "برنامج المجلس.pdf", "file_size": 482_000])
+        msgs.append(["id": "m8", "sender_id": "me", "content": "وصل، بارك الله فيكم @يوسف الشامي", "created_at": "2026-12-16T15:30:00.000Z", "kind": "text"])
         return [
+            "my_read_at": "2026-12-16T15:19:00.000Z",
             "conversation": ["id": threadId, "type": "room", "title": "الساحة العامة"],
             "members": people, "messages": msgs, "can_pin": false,
         ]

@@ -201,7 +201,7 @@ struct RootView: View {
                         tabs: tabs,
                         selected: Site.tabIndex(for: shell.path, tabs: tabs),
                         dark: shell.dark,
-                        unread: repo.conversations.map { $0.contains { $0.unread > 0 } } ?? ((repo.snap?.unread ?? 0) > 0),
+                        unread: repo.conversations.map { $0.contains { $0.unreadMark > 0 && !$0.archived && !$0.muted } } ?? ((repo.snap?.unread ?? 0) > 0),
                         onTap: { shell.open($0) }
                     )
                     .transition(.move(edge: .bottom))

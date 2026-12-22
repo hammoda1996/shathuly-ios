@@ -88,6 +88,7 @@ final class Shell: NSObject, ObservableObject {
             case "prayer": path = "/prayer"
             case "library": path = "/library"
             case "chat": path = "/chat"
+            case "chat-rooms": path = "/chat"; query = ["tab": "rooms"]
             case "member": path = "/members/" + Demo.memberId
             case "notify": path = "/notifications"
             case "rules": path = "/rules"

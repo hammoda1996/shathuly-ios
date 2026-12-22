@@ -295,9 +295,11 @@ func absURL(_ s: String) -> URL? {
 
 /// نافذةُ المشاركة في النظام.
 @MainActor
-func share(_ text: String) {
+func share(_ text: String) { shareItems([text]) }
+
+func shareItems(_ items: [Any]) {
     guard let top = Shell.topController() else { return }
-    let vc = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
     vc.popoverPresentationController?.sourceView = top.view
     vc.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
     top.present(vc, animated: true)

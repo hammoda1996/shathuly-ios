@@ -205,6 +205,15 @@ final class Tasbih: ObservableObject {
         sync()
     }
 
+    /// يفتح المسبحةَ على ذكر وردٍ بعينه.
+    func launch(_ awradId: String) {
+        if let i = items.first(where: { $0.awradId == awradId }) {
+            setMode("wird")
+            choose(i)
+        }
+        show()
+    }
+
     func close() {
         open = false
         sync()

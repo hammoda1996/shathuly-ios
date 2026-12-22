@@ -1,17 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// الرئيسيّةُ أصليّةً — بترتيب الرئيسيّة في الموقع وفي أندرويد (`HomeScreen.kt`):
-/// التحيّة، ثمّ إكمالُ البيانات، ثمّ الأوراد، ثمّ أوقاتُ الصلاة، ثمّ الاستبيانات،
-/// ثمّ البطاقاتُ الصغيرة، ثمّ الاعتكاف والدرسُ المباشر والقوانين، ثمّ أحدثُ الأعضاء.
+/// الرئيسيّةُ أصليّةً — بترتيب الموقع وأندرويد (`HomeScreen.kt`): التحيّة، وأوقاتُ الصلاة بمشهد
+/// السماء، والأوراد، ونفحاتُ اليوم، والاستبيانات، والبثُّ والمجالس، والمتابعة، ثمّ القوانين.
 struct HomeView: View {
     @EnvironmentObject private var repo: Repo
     @EnvironmentObject private var shell: Shell
     @Environment(\.palette) private var p
+    @State private var lesson = ""
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 if let s = repo.snap {
                     content(s)
                 } else {
@@ -26,13 +26,18 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
         .background(PageBg())
         .refreshable { await repo.refreshAll() }
+        .task { await repo.refreshMajalisIfStale() }
+        .task(id: repo.home?.liveOn == true) {
+            guard repo.home?.liveOn == true, !Demo.on else { return }
+            lesson = (try? await Net.get("/api/live/status"))?.str("title") ?? ""
+        }
     }
 
     @ViewBuilder
@@ -41,85 +46,61 @@ struct HomeView: View {
         let list = s.awradOn(today)
         let logs = repo.store.logsOn(today)
         let done = list.filter { logs[$0.id]?.done == true }.count
-        let pct = list.isEmpty ? 0 : Int((Double(done) * 100 / Double(list.count)).rounded())
         let h = repo.home
+        let manage = s.isAdmin || s.canOrganize || s.canKhalwa || s.canRooms
 
-        greeting(s, today: today)
-
-        if let h, !h.missing.isEmpty {
-            completion(s, h)
+        Group {
+            greeting(s, today: today)
+            if let day = s.prayersToday() { PrayersCard(s: s, day: day) }
+            AwradToday(s: s, done: done, total: list.count)
+            NafahatCard(admin: s.isAdmin)
+            if let h { ForEach(h.polls) { PollCard(poll: $0) } }
         }
-
-        if let h, !h.googleClient.isEmpty, !h.googleLinked, SignIn.shared.googleReady {
-            GoogleLinkCard()
-        }
-
-        awradCard(s, pct: pct, done: done, total: list.count)
-
-        if let day = s.prayersToday() {
-            PrayersCard(s: s, day: day)
-        }
-
-        if let h {
-            ForEach(h.polls) { poll in PollCard(poll: poll) }
-        }
-
-        grid(s)
-
-        if let h, !h.itikafTitle.isEmpty {
-            LineCard(title: h.itikafTitle, line: h.itikafLine, color: p.gold600, edge: p.gold500, icon: nil) {
-                shell.go("/itikaf")
+        Group {
+            heading("البثّ والمجالس", Ic.radio).padding(.top, 2)
+            HStack(spacing: 8) {
+                if let h, h.liveConfigured { liveTile(h) }
+                majalisTile
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, -4)
+            if let h, !h.itikafTitle.isEmpty {
+                LineCard(title: h.itikafTitle, line: h.itikafLine, color: p.gold600, edge: p.gold500, icon: nil) { shell.go("/itikaf") }
+            }
+            heading(manage ? "الإدارة والمتابعة" : "المتابعة").padding(.top, 6)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+                ForEach(tiles(s)) { StatTile(t: $0) }
+            }
+            .padding(.top, -4)
         }
-        if let h, h.liveConfigured {
-            LineCard(
-                title: h.liveOn ? "الدرس المباشر — على الهواء" : "الدرس المباشر",
-                line: h.liveOn
-                    ? (h.listeners > 0 ? "اضغط للاستماع — يسمعه \(h.listeners)" : "اضغط للاستماع")
-                    : "لا يوجد بثّ الآن — يظهر هنا حين يبدأ",
-                color: h.liveOn ? Color(hex: 0xDC2626) : p.b800,
-                edge: h.liveOn ? Color(hex: 0xFCA5A5) : nil,
-                icon: ("mic", h.liveOn ? Color(hex: 0xDC2626) : p.b600, h.liveOn ? Color(hex: 0xFEE2E2) : p.b50)
-            ) { shell.go("/live") }
+        Group {
+            if let h, !h.missing.isEmpty { completion(s, h) }
+            if let h, !h.googleClient.isEmpty, !h.googleLinked, SignIn.shared.googleReady { GoogleLinkCard() }
+            rules
+            StatusLine().padding(.top, 4)
         }
-        LineCard(
-            title: "قوانين الملتقى",
-            line: "آدابه وما ينبغي مراعاته بين الإخوان",
-            color: p.b800, edge: nil,
-            icon: ("scroll", p.gold600, p.gold500.opacity(0.15))
-        ) { shell.go("/rules") }
+    }
 
-        if let h, !h.newest.isEmpty {
-            newest(h)
+    private func heading(_ t: String, _ mark: Mark? = nil) -> some View {
+        HStack(spacing: 6) {
+            if let mark { Glyph(mark, 16, p.b600) }
+            Text(t).font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
         }
-
-        StatusLine().padding(.top, 4)
+        .padding(.horizontal, 2).lead()
+        .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: - التحيّة
 
     private func greeting(_ s: Snapshot, today: String) -> some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 4) {
-                let hijri = Hijri.text(today, offset: s.hijriOffset)
-                Text(Clock.pretty(today) + (hijri.isEmpty ? "" : " · \(hijri)"))
-                    .font(.app(size: 12))
-                    .foregroundColor(p.b500)
-                Text("\(greet())، \(s.firstName)")
-                    .font(.display(size: 20, weight: .bold))
-                    .foregroundColor(p.b800)
-            }
-            Spacer()
-            TimelineView(.periodic(from: .now, by: 15)) { ctx in
-                Text(Clock.latinClock(ctx.date.addingTimeInterval(Clock.skew), tz: s.tz))
-                    .font(.display(size: 14, weight: .bold))
-                    .foregroundColor(p.b600)
-                    .environment(\.layoutDirection, .leftToRight)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
-            }
+        let hijri = Hijri.text(today, offset: s.hijriOffset)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("\(greet())، \(s.firstName)").font(.display(size: 20)).foregroundColor(p.b800)
+            (Text(Clock.pretty(today)).foregroundColor(p.b600)
+                + Text(hijri.isEmpty ? "" : " · \(hijri)").foregroundColor(p.gold600))
+                .font(.app(size: 13))
         }
+        .lead()
     }
 
     private func greet() -> String {
@@ -135,232 +116,270 @@ struct HomeView: View {
                 HStack(alignment: .top, spacing: 12) {
                     IconBox(symbol: "person.crop.circle", tint: p.gold600, wash: p.gold500.opacity(0.15))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("أكمل بياناتك يا \(s.firstName)")
-                            .font(.app(size: 15, weight: .bold))
-                            .foregroundColor(p.b800)
+                        Text("أكمل بياناتك يا \(s.firstName)").font(.display(size: 14)).foregroundColor(p.b800)
                         let n = h.missing.count
-                        Text("بقيت \(n) \(n == 1 ? "خانة" : "خانات") — بها يعرفك إخوانك")
-                            .font(.app(size: 12))
-                            .foregroundColor(p.b500)
+                        Text("بقيت \(n) \(n == 1 ? "خانة" : "خانات") — بها يعرفك إخوانك").font(.app(size: 12)).foregroundColor(p.b500)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(h.completion)%")
-                        .font(.app(size: 15, weight: .bold))
-                        .foregroundColor(p.gold600)
+                    .lead()
+                    Text("\(h.completion)%").font(.display(size: 14)).foregroundColor(p.gold600)
                 }
-                Track(value: Double(h.completion) / 100, fill: p.gold500, rest: p.b50)
-                    .padding(.top, 12)
+                Track(value: Double(h.completion) / 100, fill: p.gold500, rest: p.b50).padding(.top, 12)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(h.missing, id: \.self) { Chip(text: $0) }
-                    }
+                    HStack(spacing: 6) { ForEach(h.missing, id: \.self) { Chip(text: $0) } }
                 }
                 .padding(.top, 10)
             }
             .padding(20)
-            .card(edge: p.gold500)
+            .flat(line: p.gold500)
         }
         .buttonStyle(Pressable())
     }
 
-    // MARK: - الأوراد
+    // MARK: - البثُّ والمجالس
 
-    private func awradCard(_ s: Snapshot, pct: Int, done: Int, total: Int) -> some View {
-        Button {
-            shell.open(Site.tabs[1])
-        } label: {
-            HStack(spacing: 20) {
-                Ring(pct: pct)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("أورادك اليوم")
-                        .font(.display(size: 17, weight: .bold))
-                        .foregroundColor(p.b800)
-                    Text("أنجزت \(done) من \(total)")
-                        .font(.app(size: 14))
-                        .foregroundColor(p.b500)
-                        .padding(.top, 4)
-                    Track(value: Double(pct) / 100, fill: p.b600, rest: p.b50)
-                        .frame(width: 160)
-                        .animation(.easeOut(duration: 0.75), value: pct)
-                        .padding(.top, 8)
-                    if !s.dueWird.isEmpty {
-                        Pill(text: "حان وقت: \(s.dueWird)", fg: p.gold600, bg: p.gold500.opacity(0.1))
-                            .padding(.top, 8)
-                    } else if !s.nextWird.isEmpty {
-                        let at = s.nextWirdAt.map { " · " + Clock.clock($0, tz: s.tz) } ?? ""
-                        Pill(text: "الورد التالي: \(s.nextWird)\(at)", fg: p.b600, bg: p.b50)
-                            .padding(.top, 8)
+    private func liveTile(_ h: HomeData) -> some View {
+        let on = h.liveOn
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top) {
+                IconTile(mark: Ic.mic, tint: on ? .white : p.jade, bg: on ? Color(hex: 0xDC2626) : p.surface.opacity(0.8), box: 40)
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 4) {
+                    if on {
+                        Text("● على الهواء").font(.app(size: 11, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                            .padding(.horizontal, 8).padding(.vertical, 2).background(Capsule().fill(Color(hex: 0xDC2626)))
                     }
-                    if s.streak > 0 {
-                        Pill(text: "مواظبة \(s.streak) يوم متتالٍ", fg: p.b600, bg: p.b50)
-                            .padding(.top, 8)
-                    }
+                    WaveBars(on: on)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(20)
-            /* كبطاقة الموقع (`bg-gradient-to-l`): خضرةٌ من اليمين تذوب في البياض نحو اليسار */
-            .background(
-                LinearGradient(colors: [p.b100.opacity(0.9), p.b50.opacity(0.5), p.surface],
-                               startPoint: UnitPoint(x: 1, y: 0.5), endPoint: UnitPoint(x: 0, y: 0.5))
-            )
-            .card()
-        }
-        .buttonStyle(Pressable())
-    }
-
-    // MARK: - البطاقاتُ الصغيرة
-
-    private struct Stat: Identifiable {
-        let id: String
-        let big: String
-        let small: String
-        let color: Color
-        let edge: Color?
-        var size: CGFloat = 24
-        var pulse = false
-        let tap: () -> Void
-    }
-
-    @ViewBuilder
-    private func grid(_ s: Snapshot) -> some View {
-        let cards = stats(s)
-        VStack(spacing: 12) {
-            ForEach(Array(stride(from: 0, to: cards.count, by: 2)), id: \.self) { i in
-                HStack(spacing: 12) {
-                    statView(cards[i])
-                    if i + 1 < cards.count {
-                        statView(cards[i + 1])
-                    } else {
-                        Color.clear.frame(maxWidth: .infinity)
-                    }
+            Spacer(minLength: 6)
+            Text("الدرس المباشر").font(.app(size: 14.5, weight: .bold)).foregroundColor(p.b800)
+            if on {
+                Text(lesson.isEmpty ? "درسٌ قائمٌ الآن" : lesson).font(.app(size: 12.5)).foregroundColor(p.b700).lineLimit(2)
+                HStack(spacing: 6) {
+                    Glyph(Ic.play, 14, p.onPrimary)
+                    Text("استمع الآن" + (h.listeners > 0 ? " · \(arNum(h.listeners))" : "")).font(.app(size: 12.5, weight: .bold)).foregroundColor(p.onPrimary)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func stats(_ s: Snapshot) -> [Stat] {
-        var out: [Stat] = []
-        out.append(Stat(id: "unread", big: "\(s.unread)", small: "رسائل غير مقروءة", color: p.b700, edge: nil) {
-            shell.go("/chat")
-        })
-        let officer = !s.isAdmin && s.canOrganize
-        let joins = Stat(
-            id: "joins", big: "\(s.joinsPending)", small: "طلبات الانتساب",
-            color: s.joinsPending > 0 ? p.gold600 : p.b700,
-            edge: s.joinsPending > 0 ? p.gold500 : nil,
-            pulse: s.joinsPending > 0
-        ) { shell.go("/admin?tab=joins") }
-        if s.canOrganize && !officer { out.append(joins) }
-        if s.canKhalwa {
-            out.append(Stat(
-                id: "khalwa", big: "\(s.khalwaPending)", small: "طلبات الخلوة",
-                color: s.khalwaPending > 0 ? p.gold600 : p.b700,
-                edge: s.khalwaPending > 0 ? p.gold500 : nil,
-                pulse: s.khalwaPending > 0
-            ) { shell.go("/admin?tab=khalwa") })
-        }
-        if s.canRooms {
-            out.append(Stat(
-                id: "rooms", big: "\(s.roomsPending)", small: "طلبات الانضمام للغرف",
-                color: s.roomsPending > 0 ? p.gold600 : p.b700,
-                edge: s.roomsPending > 0 ? p.gold500 : nil,
-                pulse: s.roomsPending > 0
-            ) { shell.go("/chat?tab=rooms") })
-        }
-        let commitment = Stat(id: "commitment", big: "\(s.commitment)%", small: "متوسط الالتزام", color: p.b700, edge: nil) {
-            shell.go("/commitment")
-        }
-        if s.isAdmin && !s.canRooms { out.append(commitment) }
-        if officer {
-            out.append(joins)
-        } else if !s.isAdmin {
-            if s.khalwa {
-                out.append(commitment)
-            } else if !s.khalwaOpen {
-                out.append(Stat(id: "khalwa-closed", big: "طلبات الخلوة متوقفة الآن", small: "يُفتح البابُ بإذن الله حين يحين موعدها", color: p.b600, edge: nil, size: 14) {})
+                .padding(.horizontal, 10).frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: 10).fill(p.primary))
+                .padding(.top, 4)
             } else {
-                out.append(Stat(id: "khalwa-ask", big: "طلب الخلوة", small: "التجهيز والأسئلة", color: p.gold600, edge: p.gold500, size: 16) {
-                    shell.go("/khalwa")
-                })
+                Text("لا بثَّ الآن — يظهر هنا حين يبدأ").font(.app(size: 12.5)).foregroundColor(p.b600).fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 124, maxHeight: .infinity, alignment: .topLeading)
+        .background(LinearGradient(colors: [p.mint, p.surface], startPoint: .top, endPoint: .bottom))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color(hex: p.dark ? 0xEF4444 : 0xFCA5A5, alpha: p.dark ? 0.4 : 0.7) : .clear, lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture { shell.go("/live") }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// أقربُ مجلسٍ في مدينته: اليومُ ثمّ غداً ثمّ ما بعده.
+    private var nearest: (MItem, Int)? {
+        guard let data = repo.majalis, let mine = data.cities.first(where: \.mine) else { return nil }
+        let c = Calendar.current.dateComponents([.weekday, .hour, .minute], from: Date())
+        let dow = (c.weekday ?? 1) - 1, mins = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        var best: (MItem, Int)?
+        for m in data.items where m.cityId == mine.id && !m.days.isEmpty {
+            guard let off = (0...7).first(where: { m.days.contains((dow + $0) % 7) && !($0 == 0 && m.minutes < mins - 30) }) else { continue }
+            if let b = best, off > b.1 || (off == b.1 && m.minutes >= b.0.minutes) { continue }
+            best = (m, off)
+        }
+        return best
+    }
+
+    private var majalisTile: some View {
+        let near = nearest
+        let dow = Calendar.current.component(.weekday, from: Date()) - 1
+        let n = repo.majalis?.cities.count ?? 0
+        return VStack(alignment: .leading, spacing: 2) {
+            IconTile(mark: Ic.mapPin, tint: p.sky, bg: p.surface.opacity(0.8), box: 40)
+            Spacer(minLength: 6)
+            Text("المجالس").font(.app(size: 14.5, weight: .bold)).foregroundColor(p.b800)
+            if let near {
+                let day = near.1 == 0 ? "اليوم" : near.1 == 1 ? "غداً" : Clock.arDays[(dow + near.1) % 7]
+                Text("\(day) · \(near.0.timeText.isEmpty ? "موعدُه في صفحته" : near.0.timeText)").font(.app(size: 12.5, weight: .bold)).foregroundColor(p.sky800)
+                Text(near.0.title).font(.app(size: 12.5)).foregroundColor(p.b700).lineLimit(2)
+            } else {
+                Text(n > 0 ? "مجالسُ الذكر والعلم في \(arNum(n)) مدن" : "مجالسُ الذكر والعلم ومواعيدُها")
+                    .font(.app(size: 12.5)).foregroundColor(p.b600).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 124, maxHeight: .infinity, alignment: .topLeading)
+        .background(alignment: .topTrailing) { Glyph(Self.mosque, 94, p.sky.opacity(0.25)).offset(x: 4, y: -4) }
+        .background(LinearGradient(colors: [p.azure, p.surface], startPoint: .top, endPoint: .bottom))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(Rectangle())
+        .onTapGesture { shell.open(Site.tabs[2]) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private static let mosque = Mark(
+        "M18 100V64h8v36z M16 70h12v3H16z M18 64l4-12 4 12z M34 100V78h70v22z M44 80q0-24 25-30q25 6 25 30z "
+            + "M68 50v-6h2v6z M69 37a3.5 3.5 0 1 0 2.6 5.4a2.6 2.6 0 1 1-2.6-5.4z", fill: true, box: 120)
+
+    // MARK: - المتابعة
+
+    private func tiles(_ s: Snapshot) -> [StatTile.Item] {
+        var out: [StatTile.Item] = []
+        func add(_ mark: Mark, _ label: String, _ n: Int?, _ tone: StatTile.Tone, _ gold: Bool? = nil, _ tap: @escaping () -> Void) {
+            out.append(StatTile.Item(id: label, mark: mark, n: n, tone: tone, gold: gold ?? ((n ?? 0) > 0), tap: tap))
+        }
+        add(Ic.message, "رسائل غير مقروءة", s.unread, .azure, false) { shell.go("/chat") }
+        if s.canOrganize { add(Ic.userPlus, "طلبات الانتساب", s.joinsPending, .mint) { shell.go("/admin?tab=joins") } }
+        if s.canKhalwa { add(Ic.clipboard, "طلبات الخلوة", s.khalwaPending, .ivory) { shell.go("/admin?tab=khalwa") } }
+        if s.canRooms { add(Ic.usersRound, "طلبات الانضمام للغرف", s.roomsPending, .mint) { shell.go("/chat?tab=rooms") } }
+        let trend = { shell.go("/commitment") }
+        if s.isAdmin && !s.canRooms { add(Ic.trend, "متوسط الالتزام", nil, .mint, false, trend) }
+        if !s.isAdmin && !s.canOrganize {
+            if s.khalwa { add(Ic.trend, "متوسط الالتزام", nil, .mint, false, trend) }
+            else if !s.khalwaOpen { add(Ic.clipboard, "طلبات الخلوة متوقفة الآن", nil, .ivory, false) {} }
+            else { add(Ic.clipboard, "طلب الخلوة", nil, .ivory, true) { shell.go("/khalwa") } }
         }
         return out
     }
 
-    private func statView(_ c: Stat) -> some View {
-        Button(action: c.tap) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(c.big)
-                        .font(.display(size: c.size, weight: .bold))
-                        .foregroundColor(c.color)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                    if c.pulse { PulseDot(color: p.gold500) }
+    private var rules: some View {
+        Button { shell.go("/rules") } label: {
+            HStack(spacing: 12) {
+                IconTile(mark: Ic.scroll, tint: p.gold600, bg: p.gold500.opacity(0.15), box: 40, size: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("قوانين الملتقى").font(.app(size: 14, weight: .bold)).foregroundColor(p.b800)
+                    Text("آدابه وما ينبغي مراعاته بين الإخوان").font(.app(size: 12.5)).foregroundColor(p.b600)
                 }
-                Text(c.small)
-                    .font(.app(size: 12))
-                    .foregroundColor(p.b500)
-                    .lineLimit(2)
+                .lead()
+                Glyph(Ic.chevron, 16, p.b400)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(16)
-            /* كبطاقة الموقع: حافّةٌ عريضةٌ في جانبها (ذهبيّةٌ لما ينتظر البتّ)، وتدرّجٌ خفيف */
-            .background(
-                LinearGradient(
-                    colors: c.edge != nil ? [p.gold500.opacity(0.07), p.surface] : [p.surface, p.surface],
-                    startPoint: .leading, endPoint: .trailing
-                )
-            )
-            .overlay(alignment: .leading) {
-                Rectangle().fill(c.edge ?? p.b200).frame(width: 4)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(c.edge != nil ? p.gold500.opacity(0.45) : p.b100.opacity(0.7), lineWidth: 1)
-            )
-            .shadow(color: p.shadow, radius: 6, x: 0, y: 2)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .flat(p.ivory, line: p.gold500.opacity(0.2))
         }
         .buttonStyle(Pressable())
-        .frame(maxWidth: .infinity)
+    }
+}
+
+/// بطاقةٌ صغيرة: رقمٌ وعنوان، وتذهّب ما ينتظر البتّ.
+struct StatTile: View {
+    enum Tone { case mint, azure, ivory }
+    struct Item: Identifiable {
+        let id: String
+        let mark: Mark
+        let n: Int?
+        let tone: Tone
+        let gold: Bool
+        let tap: () -> Void
     }
 
-    // MARK: - أحدثُ الأعضاء
+    @Environment(\.palette) private var p
+    let t: Item
 
-    private func newest(_ h: HomeData) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("أحدث الأعضاء")
-                    .font(.display(size: 15, weight: .bold))
-                    .foregroundColor(p.b700)
-                Spacer()
-                Button("عرض الكل") { shell.open(Site.tabs[5]) }
-                    .font(.app(size: 12, weight: .semibold))
-                    .foregroundColor(p.b500)
+    var body: some View {
+        let ink = t.gold ? p.gold600 : t.tone == .mint ? p.jade : t.tone == .azure ? p.sky : p.b700
+        Button(action: t.tap) {
+            HStack(spacing: 12) {
+                IconTile(mark: t.mark, tint: ink, bg: t.gold ? p.gold500.opacity(0.2) : t.tone == .ivory ? p.sand100 : p.surface.opacity(0.9))
+                VStack(alignment: .leading, spacing: 0) {
+                    if let n = t.n {
+                        Text("\(n)").font(.display(size: n == 0 ? 16 : 20)).foregroundColor(t.gold ? p.gold600 : n == 0 ? p.b500 : p.b800)
+                    }
+                    Text(t.id).font(.app(size: 12.5, weight: t.n == nil ? .bold : .regular)).foregroundColor(t.n == nil ? p.b800 : p.b600)
+                        .multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.85)
+                }
+                .lead()
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(h.newest) { m in
-                        Button { shell.go("/members/\(m.id)") } label: {
-                            VStack(spacing: 6) {
-                                Avatar(url: m.avatar, size: 48)
-                                Text(m.firstName)
-                                    .font(.app(size: 11))
-                                    .foregroundColor(p.b600)
-                                    .lineLimit(1)
-                            }
-                            .frame(width: 64)
-                        }
-                        .buttonStyle(Pressable())
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(back)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(t.gold ? p.gold500.opacity(0.35) : t.tone == .ivory ? p.panelLine : .clear, lineWidth: 1))
+        }
+        .buttonStyle(Pressable())
+    }
+
+    private var back: LinearGradient {
+        let c: [Color] = t.gold ? [p.gold500.opacity(0.16), p.gold500.opacity(0.05)]
+            : t.tone == .mint ? [p.mint.opacity(0.7), p.mint.opacity(0.7)] : t.tone == .azure ? [p.azure, p.azure] : [p.ivory, p.ivory]
+        return LinearGradient(colors: c, startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+/// «أورادك اليوم»: حلقةُ ما أُنجز، والتالي أو ما حان، والمواظبة.
+struct AwradToday: View {
+    @EnvironmentObject private var shell: Shell
+    @Environment(\.palette) private var p
+    let s: Snapshot
+    let done: Int
+    let total: Int
+    @State private var shown = 0.0
+
+    var body: some View {
+        let all = total > 0 && done >= total
+        let gold = Color(hex: 0xC69B50)
+        let to = total == 0 ? 0 : Double(done) / Double(total)
+        Button { shell.open(Site.tabs[1]) } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    FillRing(value: shown, on: all ? gold : p.jade, off: all ? p.gold500.opacity(0.25) : p.jade.opacity(0.15))
+                    if all { Glyph(Ic.check, 24, gold) } else {
+                        (Text(verbatim: "\(done)").foregroundColor(p.b800)
+                            + Text(verbatim: "/\(total)").font(.display(size: 12)).foregroundColor(p.b500))
+                            .font(.display(size: 14.5)).environment(\.layoutDirection, .leftToRight)
                     }
                 }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Glyph(Ic.bookOpen, 16, p.jade)
+                        Text("أورادك اليوم").font(.display(size: 16)).foregroundColor(p.b800)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        if all { Text("تقبّل الله منك").font(.custom(Mushaf.hafs, fixedSize: 18 * Typeface.scale)).foregroundColor(p.gold600) }
+                        else { Text("أنجزتَ \(arNum(done)) من \(arNum(total))").font(.app(size: 13)).foregroundColor(p.b700) }
+                        if s.streak > 0 { Text("مواظبة \(days(s.streak))").font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1) }
+                    }
+                    if !all {
+                        if !s.dueWird.isEmpty {
+                            Text("حان وقت: \(s.dueWird)").font(.app(size: 12.5, weight: .bold)).foregroundColor(p.gold600).lineLimit(1)
+                        } else if !s.nextWird.isEmpty {
+                            (Text("التالي: ") + Text(s.nextWird).bold() + Text(s.nextWirdAt.map { " · " + Clock.clock($0, tz: s.tz) } ?? ""))
+                                .font(.app(size: 12.5)).foregroundColor(p.b700).lineLimit(1)
+                        }
+                    }
+                }
+                .lead()
+                Glyph(Ic.chevron, 20, all ? p.gold600 : p.b600)
             }
+            .padding(14)
+            .background(alignment: .topTrailing) {
+                Glyph(Ic.star8, 80, all ? p.gold500.opacity(0.25) : p.jade.opacity(0.15)).offset(x: 24, y: -24)
+            }
+            .background(alignment: .bottomLeading) {
+                Glyph(Ic.star8, 60, all ? p.gold500.opacity(0.2) : p.jade.opacity(0.1)).offset(x: -20, y: 20)
+            }
+            .background {
+                ZStack {
+                    p.surface
+                    LinearGradient(colors: all ? [p.gold500.opacity(0.14), p.ivory.opacity(0.6), p.surface] : [p.mint, p.surface],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(all ? p.gold500.opacity(0.3) : .clear, lineWidth: 1))
         }
-        .padding(20)
-        .card()
+        .buttonStyle(Pressable())
+        .accessibilityLabel("أورادك اليوم: " + (all ? "أتممتها" : "\(done) من \(total)") + " — افتح الأوراد")
+        .onAppear { shown = to }
+        .onChange(of: to) { shown = $0 }
+    }
+
+    private func days(_ n: Int) -> String {
+        if n == 1 { return "يوم واحد" }
+        if n == 2 { return "يومان" }
+        let r = n % 100
+        return arNum(n) + ((3...10).contains(r) ? " أيام" : r >= 11 ? " يوماً" : " يوم")
     }
 }
 
@@ -371,115 +390,89 @@ struct PrayersCard: View {
     @Environment(\.palette) private var p
     let s: Snapshot
     let day: PrayerDay
+    @State private var ground: CGFloat = 0
+
+    private struct Top: PreferenceKey {
+        static var defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+    }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            card(now: ctx.date.addingTimeInterval(Clock.skew))
-        }
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in card(ctx.date.addingTimeInterval(Clock.skew)) }
     }
 
-    private func card(now: Date) -> some View {
-        let five = day.five
-        var current = -1
-        for (i, x) in five.enumerated() {
-            if let at = x.1, at <= now { current = i }
-        }
-        let fajr = five[0].1, maghrib = five[3].1
-        let night = !((fajr.map { $0 <= now } ?? false) && (maghrib.map { now < $0 } ?? true))
-        let strong = night ? Color(hex: 0xF3F8F6) : p.b800
-        let mid = night ? Color.white.opacity(0.8) : p.b600
-        let dim = night ? Color.white.opacity(0.6) : p.b400
-        let faint = night ? Color.white.opacity(0.4) : p.b300
+    private func card(_ now: Date) -> some View {
+        let phase = DayPhase.of(day, now)
+        let light = phase.light
+        let ink = light ? Color.white : Color(hex: 0x10392D)
+        let soft = light ? Color.white.opacity(0.9) : Color(hex: 0x21473A)
         let next = s.nextPrayer(now)
-
+        let coming = day.five.firstIndex { ($0.1 ?? .distantPast) > now }
+        let tomorrow = next != nil && coming == nil
+        let nextIdx = coming ?? (next == nil ? -1 : 0)
         return Button { shell.go("/prayer") } label: {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    Text("أوقات الصلاة")
-                        .font(.display(size: 15, weight: .bold))
-                        .foregroundColor(strong)
-                    Spacer()
-                    let wx = s.weather.map { w in [w.text, w.temp.map { "\($0)°" } ?? ""].filter { !$0.isEmpty }.joined(separator: " ") } ?? ""
-                    let place = [s.place, wx].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !place.isEmpty {
-                        Text(place).font(.app(size: 11)).foregroundColor(dim).lineLimit(1)
-                    }
-                    Image(systemName: "gearshape")
-                        .font(.app(size: 12))
-                        .foregroundColor(dim)
+                HStack(spacing: 6) {
+                    Glyph(Ic.clock, 16, soft)
+                    Text("أوقات الصلاة").font(.app(size: 12.5, weight: .bold)).foregroundColor(soft)
+                    Spacer(minLength: 2)
+                    let wx = s.weather.map { w in " · " + w.text + (w.temp.map { " \($0)°" } ?? "") } ?? ""
+                    Text(s.place + wx).font(.app(size: 12.5)).foregroundColor(soft).lineLimit(1)
+                    Glyph(Ic.gear, 16, soft)
                 }
-                HStack(spacing: 0) {
-                    ForEach(Array(day.shown.enumerated()), id: \.offset) { _, item in
-                        let label = item.0
-                        let at = item.1
-                        let idx = item.2
-                        let on = idx >= 0 && idx == current
-                        let sun = idx < 0
-                        VStack(spacing: 2) {
-                            Text(label)
-                                .font(.app(size: 10.5, weight: on ? .bold : .regular))
-                                .foregroundColor(on ? strong : sun ? faint : dim)
-                            Text(at.map { Clock.clock($0, tz: s.tz) } ?? "—")
-                                .font(.app(size: 11.5, weight: .bold))
-                                .foregroundColor(on ? strong : sun ? faint : mid)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 1)
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(on ? (night ? Color.white.opacity(0.15) : p.surface) : .clear)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(on ? (night ? Color.white.opacity(0.25) : p.gold500.opacity(0.4)) : .clear, lineWidth: 1)
-                        )
-                    }
-                }
-                .padding(.top, 12)
-
                 if let next {
-                    Rectangle()
-                        .fill(night ? Color.white.opacity(0.2) : p.b50)
-                        .frame(height: 1)
-                        .padding(.top, 12)
-                    HStack {
-                        Text("\(next.0) بعد")
-                            .font(.app(size: 11))
-                            .foregroundColor(dim)
-                        Spacer()
-                        Text(Clock.countdown(next.1.timeIntervalSince(now)))
-                            .font(.display(size: 15, weight: .bold).monospacedDigit())
-                            .foregroundColor(p.gold600)
-                            .environment(\.layoutDirection, .leftToRight)
+                    HStack(alignment: .bottom) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(tomorrow ? "الصلاة القادمة · غداً" : "الصلاة القادمة").font(.app(size: 12.5)).foregroundColor(soft)
+                            Text(next.0).font(.display(size: 27)).foregroundColor(ink)
+                        }
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("بعد").font(.app(size: 12.5)).foregroundColor(soft)
+                            Text(verbatim: Clock.countdown(next.1.timeIntervalSince(now)))
+                                .font(.display(size: 27).monospacedDigit()).foregroundColor(Color(hex: light ? 0xF3D79C : 0x805D22))
+                                .lineLimit(1).environment(\.layoutDirection, .leftToRight)
+                        }
                     }
-                    .padding(.top, 10)
+                    .shadow(color: light ? .black.opacity(0.25) : .clear, radius: 4, y: 1)
+                    .padding(.top, 4)
                 }
+                table(light, ink, soft, nextIdx)
+                    .background(GeometryReader { g in Color.clear.preference(key: Top.self, value: g.frame(in: .named("sky")).minY) })
+                    .padding(.top, 10)
                 if day.estimated {
-                    Text("الفجرُ والعشاءُ تقديراً — لطول النهار في بلدك")
-                        .font(.app(size: 11))
-                        .foregroundColor(dim)
-                        .padding(.top, 10)
+                    Text("الفجرُ والعشاءُ تقديراً — لطول النهار في بلدك").font(.app(size: 12)).foregroundColor(soft).padding(.top, 6)
                 }
             }
-            .padding(16)
-            .background(sky(night: night))
-            .card()
+            .padding(12)
+            .coordinateSpace(name: "sky")
+            .background(SkyScene(phase: phase, at: now, weather: s.weather?.kind ?? "clear", ground: ground).equatable())
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .shadow(color: p.shadowTone.opacity(p.dark ? 0 : 0.18), radius: 7, y: 4)
         }
         .buttonStyle(Pressable())
+        .accessibilityLabel("أوقات الصلاة وإعداداتها" + (next.map { " — \($0.0) بعد \(Clock.countdown($0.1.timeIntervalSince(now)))" } ?? ""))
+        .onPreferenceChange(Top.self) { ground = $0 }
     }
 
-    private func sky(night: Bool) -> some View {
-        LinearGradient(
-            /* ألوانُ سماء الموقع (`SkyBack`): ليلٌ أخضرُ داكن، ونهارٌ رمليٌّ يذوب في البياض */
-            colors: night
-                ? [Color(hex: 0x0E2B26), Color(hex: 0x17453C)]
-                : (p.dark ? [Color(hex: 0x1A221E), Color(hex: 0x1F2B25)]
-                          : [p.sand100.opacity(0.8), p.sand50.opacity(0.4), p.surface]),
-            startPoint: .top, endPoint: .bottom
-        )
+    private func table(_ light: Bool, _ ink: Color, _ soft: Color, _ nextIdx: Int) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(day.shown.enumerated()), id: \.offset) { _, x in
+                let on = x.2 >= 0 && x.2 == nextIdx
+                let c = x.2 < 0 ? soft : ink
+                VStack(spacing: 1) {
+                    Text(x.0).font(.app(size: 12, weight: on ? .bold : .regular))
+                    Text(x.1.map { Clock.clock($0, tz: s.tz).replacingOccurrences(of: " ص", with: "").replacingOccurrences(of: " م", with: "") } ?? "—")
+                        .font(.app(size: 13, weight: .bold))
+                }
+                .foregroundColor(c).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 12).fill(!on ? .clear : light ? .white.opacity(0.2) : .white))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color(hex: light ? 0xF3D79C : 0xC69B50, alpha: 0.7) : .clear, lineWidth: 1))
+            }
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 16).fill(light ? Color.black.opacity(0.25) : .white.opacity(0.55)))
     }
 }
 
@@ -533,31 +526,11 @@ struct PollCard: View {
             }
         }
         .padding(20)
-        .card(edge: p.gold500)
+        .flat(line: p.gold500)
     }
 }
 
 // MARK: - قطعٌ صغيرة
-
-struct Ring: View {
-    @Environment(\.palette) private var p
-    let pct: Int
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(p.b50, lineWidth: 7)
-            Circle()
-                .trim(from: 0, to: CGFloat(pct) / 100)
-                .stroke(p.b600, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.75), value: pct)
-            Text("\(pct)%")
-                .font(.display(size: 17, weight: .bold))
-                .foregroundColor(p.b700)
-        }
-        .frame(width: 72, height: 72)
-    }
-}
 
 struct Pill: View {
     let text: String
