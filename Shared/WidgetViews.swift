@@ -275,6 +275,9 @@ struct PrayerFace: View {
                 Spacer(minLength: 0)
                 Text("بعد").font(.app(size: 11)).foregroundColor(dim(night))
                 count(next, night, 20)
+            } else {
+                Text("افتح التطبيق لتتجدّد المواقيت").font(.app(size: 12)).foregroundColor(dim(night))
+                Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -355,7 +358,7 @@ struct TasbihFace: View {
                         Text(s.wird).font(.app(size: 14, weight: .bold)).foregroundColor(p.b800)
                             .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
                     }
-                    Text(s.big).font(.system(size: 46, weight: .bold, design: .rounded)).foregroundColor(p.b800)
+                    Text(s.big).font(.app(size: 46, weight: .bold)).foregroundColor(p.b800)
                         .lineLimit(1).minimumScaleFactor(0.4).frame(maxHeight: .infinity)
                     Text(s.of).font(.app(size: 11)).foregroundColor(p.b400).lineLimit(1).minimumScaleFactor(0.8)
                     if s.all > 0 { Track(value: share(s.part, s.all), fill: p.primary, rest: p.b100, height: 6).padding(.top, 3) }

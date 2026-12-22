@@ -145,7 +145,7 @@ struct KhalwaView: View {
 
     private func question(_ n: Int, _ q: KhalwaQ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            (Text("\(n). \(q.question)").foregroundColor(p.b800)
+            (Text("\u{200F}\(n). \(q.question)").foregroundColor(p.b800)
                 + Text(q.required ? " *" : "").foregroundColor(Color(hex: 0xEF4444)))
                 .font(.display(size: 14, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)

@@ -75,24 +75,34 @@ struct WidgetGallery: View {
     let dark: Bool
 
     var body: some View {
+        let now = Date()
         let d = repo.snap.map { HomeWidgets.build($0, repo) }
-        let noon = d.flatMap { d in d.prayers.first?.times[3].map { d.device($0).addingTimeInterval(600) } } ?? Date()
-        let late = d.flatMap { d in d.prayers.first?.times[5].map { d.device($0).addingTimeInterval(600) } } ?? Date()
+        /* العصرُ قبل عشر دقائق، والعشاءُ كذلك في الثانية — فالعدّادُ يمشي على الساعة الحقيقيّة */
+        let noon = shift(d, 3, now), late = shift(d, 5, now)
         let p = Palette(dark: dark)
         ScrollView {
             VStack(spacing: 14) {
-                box(338, 158, p.surface) { AwradFace(data: d, now: noon, room: .medium, dark: dark) }
-                box(338, 158, PrayerSky(night: false, dark: dark)) { PrayerFace(data: d, now: noon, room: .medium, dark: dark) }
+                box(338, 158, p.surface) { AwradFace(data: d, now: now, room: .medium, dark: dark) }
+                box(338, 158, PrayerSky(night: false, dark: dark)) { PrayerFace(data: noon, now: now, room: .medium, dark: dark) }
                 HStack(spacing: 14) {
-                    box(158, 158, PrayerSky(night: true, dark: dark)) { PrayerFace(data: d, now: late, room: .small, dark: dark) }
-                    box(158, 158, p.surface) { TasbihFace(data: d, now: noon, armed: false, dark: dark) }
+                    box(158, 158, PrayerSky(night: true, dark: dark)) { PrayerFace(data: late, now: now, room: .small, dark: dark) }
+                    box(158, 158, p.surface) { TasbihFace(data: d, now: now, armed: false, dark: dark) }
                 }
-                box(338, 354, p.surface) { AwradFace(data: d, now: noon, room: .large, dark: dark) }
+                box(338, 354, p.surface) { AwradFace(data: d, now: now, room: .large, dark: dark) }
             }
             .padding(.vertical, 20).frame(maxWidth: .infinity)
         }
         .background(Color(white: dark ? 0.25 : 0.75).ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private func shift(_ data: WidgetData?, _ k: Int, _ now: Date) -> WidgetData? {
+        guard var d = data, let day = d.prayers.first, let t = day.times[k] else { return data }
+        let by = d.server(now).timeIntervalSince(t) - 600
+        d.prayers = (0..<2).map { n in
+            .init(date: Clock.shift(d.today(now), n), times: day.times.map { $0?.addingTimeInterval(by + Double(n) * 86_400) }, estimated: false)
+        }
+        return d
     }
 
     private func box<B: View, C: View>(_ w: CGFloat, _ h: CGFloat, _ back: B, @ViewBuilder _ c: () -> C) -> some View {

@@ -76,6 +76,7 @@ struct Bubble: View {
         HStack(alignment: .bottom, spacing: 6) {
             if !d.mine { Spacer(minLength: 0) }
             content
+                .padding(.bottom, reacted ? 8 : 0)
                 .environment(\.layoutDirection, .rightToLeft)
                 .background(BubbleShape(mine: d.mine, first: d.first).fill(d.mine ? p.b100 : p.surface))
                 .clipShape(BubbleShape(mine: d.mine, first: d.first))
@@ -245,7 +246,7 @@ struct Bubble: View {
             Glyph(Ci.file, 20, p.red).frame(width: 40, height: 44).background(RoundedRectangle(cornerRadius: 8).fill(p.red.opacity(0.1)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.fileName.isEmpty ? "ملف" : m.fileName).font(.app(size: 13.5, weight: .bold)).foregroundColor(p.b800).lineLimit(2).multilineTextAlignment(.leading)
-                Text("PDF · \(Self.size(m.fileSize))").font(.app(size: 11)).foregroundColor(p.b600)
+                Text("\u{200F}PDF · \(Self.size(m.fileSize))").font(.app(size: 11)).foregroundColor(p.b600)
             }
             .lead()
             GlyphButton(Ci.download, "تنزيل الملف", size: 20, box: 40) { act.file(m, true) }

@@ -258,7 +258,8 @@ enum SuraText {
             }
             let pattern = hafs ? "[٠-٩]+" : "\u{FD3F}[٠-٩]+\u{FD3E}"
             let ayat = raw.replacingOccurrences(of: " (" + pattern + ")", with: "\u{00A0}$1", options: .regularExpression)
-            let text = NSMutableAttributedString(string: ayat, attributes: style(font, q, .justified, after: 0))
+            let text = NSMutableAttributedString(string: ayat, attributes: style(font, q, .right, after: 0))
+            text.addAttribute(Spread.key, value: true, range: NSRange(location: 0, length: text.length))
             let ns = ayat as NSString
             var from = 0
             var mark: Int?

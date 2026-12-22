@@ -689,7 +689,7 @@ struct TasbihScreen: View {
                 Text("لم يحضر وقتُ وردٍ بعد")
                     .font(.app(size: 18, weight: .bold)).foregroundColor(p.b700)
                 if let up = tasbih.upcoming {
-                    Text("\(tasbih.nextLine(up)) — \(up.atLabel)")
+                    Text("\u{200F}\(tasbih.nextLine(up)) — \(up.atLabel)")
                         .font(.app(size: 14)).foregroundColor(p.b500)
                 }
                 Text("ويمكنك اختيارُ أيّ وردٍ من الأعلى")

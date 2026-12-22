@@ -96,6 +96,8 @@ final class Shell: NSObject, ObservableObject {
             case "book": path = "/library/" + Demo.bookId
             case "quran": path = "/library"; query = ["quran": "1"]
             case "sura": path = "/library/" + Demo.suraId; query = ["from": "khatma"]
+            case "sura-top": path = "/library/" + Demo.suraId; Keep.put("quran_script", "amiri")
+            case "sura-hafs": path = "/library/" + Demo.suraId; Keep.put("quran_script", "hafs")
             case "sura-ayah": path = "/library/" + Demo.suraId; query = ["from": "quran", "ayah": "255"]
             case "audio", "reading": path = "/library/" + Demo.audioId
             case "thread": path = "/chat/" + Demo.threadId

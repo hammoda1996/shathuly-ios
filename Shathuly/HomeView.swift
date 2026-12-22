@@ -95,7 +95,7 @@ struct HomeView: View {
     private func greeting(_ s: Snapshot, today: String) -> some View {
         let hijri = Hijri.text(today, offset: s.hijriOffset)
         return VStack(alignment: .leading, spacing: 2) {
-            Text("\(greet())، \(s.firstName)").font(.display(size: 20)).foregroundColor(p.b800)
+            Text("\u{200F}\(greet())، \(s.firstName)").font(.display(size: 20)).foregroundColor(p.b800)
             (Text(Clock.pretty(today)).foregroundColor(p.b600)
                 + Text(hijri.isEmpty ? "" : " · \(hijri)").foregroundColor(p.gold600))
                 .font(.app(size: 13))
@@ -201,7 +201,7 @@ struct HomeView: View {
             Text("المجالس").font(.app(size: 14.5, weight: .bold)).foregroundColor(p.b800)
             if let near {
                 let day = near.1 == 0 ? "اليوم" : near.1 == 1 ? "غداً" : Clock.arDays[(dow + near.1) % 7]
-                Text("\(day) · \(near.0.timeText.isEmpty ? "موعدُه في صفحته" : near.0.timeText)").font(.app(size: 12.5, weight: .bold)).foregroundColor(p.sky800)
+                Text("\u{200F}\(day) · \(near.0.timeText.isEmpty ? "موعدُه في صفحته" : near.0.timeText)").font(.app(size: 12.5, weight: .bold)).foregroundColor(p.sky800)
                 Text(near.0.title).font(.app(size: 12.5)).foregroundColor(p.b700).lineLimit(2)
             } else {
                 Text(n > 0 ? "مجالسُ الذكر والعلم في \(arNum(n)) مدن" : "مجالسُ الذكر والعلم ومواعيدُها")

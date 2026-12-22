@@ -111,7 +111,7 @@ struct NafahatCard: View {
             if open && !saved.isEmpty {
                 Hr(color: p.gold500.opacity(0.2)).padding(.top, 8)
                 ForEach(saved) { o in
-                    Text("«\(o.body)»" + (o.source.isEmpty ? "" : " — \(o.source)")).font(.app(size: 14)).foregroundColor(p.b800)
+                    Text("\u{200F}«\(o.body)»" + (o.source.isEmpty ? "" : " — \(o.source)")).font(.app(size: 14)).foregroundColor(p.b800)
                         .lineSpacing(4).fixedSize(horizontal: false, vertical: true).lead().padding(.top, 8)
                 }
             }

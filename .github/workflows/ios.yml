@@ -84,7 +84,7 @@ jobs:
             done
             xcrun simctl shutdown "$udid" || true
           }
-          shoot "^iPhone 1[5-7] Pro$" iphone "awrad awrad-history awrad-stats home tasbih majalis members prayer library chat chat-rooms member notify rules profile book audio reading thread live quran sura sura-ayah widgets widgets-dark home"
+          shoot "^iPhone 1[5-7] Pro$" iphone "awrad awrad-history awrad-stats home tasbih majalis members prayer library chat chat-rooms member notify rules profile book audio reading thread live quran sura sura-ayah sura-top sura-hafs crop widgets widgets-dark home"
           shoot "^iPad Pro" ipad "awrad home majalis members library chat audio reading thread sura"
           # صورُ المتجر: آبل تطلب الآيفون ٦٫٩ بوصة (Pro Max) — بطلبٍ وحده، فهي تطيل البناء
           if [ "${{ inputs.store }}" = "true" ]; then shoot "^iPhone 1[6-7] Pro Max$" store-iphone "awrad home tasbih majalis library chat audio reading thread home"; fi

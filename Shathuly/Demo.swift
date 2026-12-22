@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// بياناتٌ صوريّةٌ للتصوير على المحاكي — تُفتح بوسيطِ تشغيلٍ لا يصل إليه المستخدم
 /// (`-demo` ومعه `-screen home|awrad`)، فلا دخولَ ولا شبكة. وبها تُلتقط صورُ
@@ -10,6 +10,17 @@ enum Demo {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-screen"), i + 1 < a.count { return a[i + 1] }
         return "home"
+    }
+
+    /// صورةٌ مرسومةٌ لشاشة القصّ.
+    static func picture() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1300)).image { c in
+            UIColor(red: 0.55, green: 0.72, blue: 0.64, alpha: 1).setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 900, height: 1300))
+            UIColor(red: 0.18, green: 0.4, blue: 0.3, alpha: 1).setFill()
+            c.cgContext.fillEllipse(in: CGRect(x: 270, y: 380, width: 360, height: 400))
+            c.cgContext.fillEllipse(in: CGRect(x: 100, y: 830, width: 700, height: 700))
+        }
     }
 
     static let tz = "Europe/Istanbul"

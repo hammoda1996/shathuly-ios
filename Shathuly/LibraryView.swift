@@ -534,7 +534,7 @@ struct LibraryView: View {
         return Button { go(.mine(open > 0 ? "started" : "fav")) } label: {
             HStack(spacing: 12) {
                 Glyph(Li.shelf, 20, p.b600)
-                (Text("تابِع من مكتبتك").bold().foregroundColor(p.b800) + Text(" — \(bits)").foregroundColor(p.b700))
+                (Text("تابِع من مكتبتك").bold().foregroundColor(p.b800) + Text("\u{200F} — \(bits)").foregroundColor(p.b700))
                     .font(.app(size: 14)).multilineTextAlignment(.leading).lead()
                 Glyph(Li.forward, 16, p.b600)
             }
@@ -1180,7 +1180,7 @@ struct CollectionSheet: View {
     var body: some View {
         let mine = cols.filter(\.mine)
         SheetBox(title: "أضف إلى مجموعة") {
-            Text("«\(item.title)»").font(.app(size: 14)).foregroundColor(p.b600).padding(.bottom, 12)
+            Text("\u{200F}«\(item.title)»").font(.app(size: 14)).foregroundColor(p.b600).padding(.bottom, 12)
             if !mine.isEmpty { RowPanel(items: mine) { row($0) }.padding(.bottom, 16) }
             HStack(spacing: 8) {
                 Field(hint: "اسم مجموعةٍ جديدة", text: $name, max: 80)

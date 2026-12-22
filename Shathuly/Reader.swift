@@ -81,6 +81,51 @@ struct FollowReader: UIViewRepresentable {
     }
 }
 
+/// ملءُ السطر بتوسيع ما بين الكلمات وحده. ومحاذاةُ النظام تمدّ الحروفَ وتُزيح حركاتِ
+/// الكلمة الأخيرة في السطر عن مواضعها — ولا يصحّ هذا في المصحف والأوراد.
+enum Spread {
+    static let key = NSAttributedString.Key("shathuly.spread")
+
+    static func apply(_ s: NSAttributedString, width: CGFloat) -> NSAttributedString {
+        guard s.length > 0 else { return s }
+        let storage = NSTextStorage(attributedString: s)
+        let lm = NSLayoutManager()
+        let box = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        box.lineFragmentPadding = 0
+        lm.addTextContainer(box)
+        storage.addLayoutManager(lm)
+        lm.ensureLayout(for: box)
+        let out = NSMutableAttributedString(attributedString: s)
+        let ns = s.string as NSString
+        out.beginEditing()
+        lm.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: lm.numberOfGlyphs)) { _, _, _, glyphs, _ in
+            let r = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            guard r.length > 1, s.attribute(key, at: r.location, effectiveRange: nil) != nil else { return }
+            var end = NSMaxRange(r)
+            /* آخرُ سطرٍ في الفقرة يبقى على حاله */
+            if end >= ns.length || breaks(ns.character(at: end - 1)) { return }
+            while end > r.location, space(ns.character(at: end - 1)) { end -= 1 }
+            var gaps: [Int] = []
+            for i in r.location..<max(r.location, end - 1) where space(ns.character(at: i)) && !mark(ns.character(at: i + 1)) { gaps.append(i) }
+            if gaps.isEmpty { return }
+            let ink = lm.glyphRange(forCharacterRange: NSRange(location: r.location, length: end - r.location), actualCharacterRange: nil)
+            let slack = width - lm.boundingRect(forGlyphRange: ink, in: box).width - 1
+            guard slack > 0.5 else { return }
+            let add = slack / CGFloat(gaps.count)
+            for i in gaps { out.addAttribute(.kern, value: add, range: NSRange(location: i, length: 1)) }
+        }
+        out.endEditing()
+        return out
+    }
+
+    private static func space(_ c: unichar) -> Bool { c == 0x20 || c == 0xA0 }
+    private static func breaks(_ c: unichar) -> Bool { c == 0x0A || c == 0x2028 || c == 0x2029 }
+    /// علامةٌ (كعلامات الوقف) تقوم على المسافة التي قبلها — فلا يُفصل بينهما.
+    private static func mark(_ c: unichar) -> Bool {
+        (0x610...0x61A).contains(c) || (0x64B...0x65F).contains(c) || c == 0x670 || (0x6D6...0x6ED).contains(c) || (0x8D3...0x8FF).contains(c)
+    }
+}
+
 final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerDelegate {
     var marks: FollowMarks?
     var source: FollowSource?
@@ -103,6 +148,9 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
     private var lineH: [CGFloat] = []
     private var tops: [CGFloat] = []
     private var laidW: CGFloat = 0
+    /// النصُّ قبل توسيع مسافاته، والعرضُ الذي وُسّع له
+    private var raw: NSAttributedString?
+    private var rawW: CGFloat = 0
     private var ink = UIColor.black
     private var headInk = UIColor.black
     private var litInk = UIColor.black
@@ -196,10 +244,11 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
                 let (text, spot) = rich.make(size)
                 at = [0]
                 lineH = [0]
-                attributedText = text
+                raw = text
                 wantChar = first ? spot : nil
             } else { compose(size) }
             laidW = 0
+            rawW = 0
             wantRatio = keep > 0.005 ? keep : nil
         }
         remeasure()
@@ -250,7 +299,7 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
             } else {
                 st.minimumLineHeight = line
                 st.maximumLineHeight = line
-                st.alignment = wide ? .justified : .right
+                st.alignment = .right
                 st.paragraphSpacing = 16
                 lineH.append(line)
                 let part = NSMutableAttributedString(string: text, attributes: [
@@ -269,10 +318,23 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
                     n += u.utf16.count
                 }
                 close()
+                if wide { part.addAttribute(Spread.key, value: true, range: NSRange(location: 0, length: part.length)) }
                 out.append(part)
             }
         }
-        attributedText = out
+        raw = out
+    }
+
+    /// يُوضع النصُّ بعد أن يُعرف عرضُه: فالسطورُ تُملأ بتوسيع ما بين الكلمات.
+    private func fill() {
+        let w = (bounds.width - textContainerInset.left - textContainerInset.right).rounded(.down)
+        guard let raw, w > 0, w != rawW else { return }
+        if rawW > 0 && wantRatio == nil { wantRatio = ratio }
+        rawW = w
+        steering = true
+        attributedText = Spread.apply(raw, width: w)
+        steering = false
+        laidW = 0
     }
 
     private func remeasure() {
@@ -291,6 +353,7 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
 
     override func layoutSubviews() {
         if bounds.width > 0 && laidW != bounds.width { remeasure() }
+        fill()
         super.layoutSubviews()
         guard bounds.width > 0 else { return }
         if laidW != bounds.width {

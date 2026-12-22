@@ -29,6 +29,7 @@ struct ShathulyApp: App {
                     if Demo.on && Demo.screen.hasPrefix("widgets") {
                         WidgetGallery(dark: Demo.screen == "widgets-dark").environmentObject(repo)
                     }
+                    if Demo.on && Demo.screen == "crop" { AvatarCrop(image: Demo.picture()) { _ in } }
                 }
                 .onAppear {
                     tasbih.attach(repo)
