@@ -291,7 +291,7 @@ struct ProfileView: View {
             Panel(title: "الأعضاء المحظورون", note: "لا ترى رسائلهم في الغرف، ولا يراسلونك ولا تراسلهم.") {
                 ForEach(blocked) { b in
                     HStack(spacing: 10) {
-                        Avatar(url: b.avatar, size: 32)
+                        Face(name: b.name, url: b.avatar, size: 32)
                         Text(b.name).font(.app(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
                         Spacer()
                         PillButton(label: "إلغاء الحظر") { Task { await unblock(b.id) } }

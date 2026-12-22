@@ -134,6 +134,8 @@ final class Shell: NSObject, ObservableObject {
         var q: [String: String] = [:]
         if let comps = URLComponents(string: Site.origin + target) {
             for item in comps.queryItems ?? [] { q[item.name] = item.value ?? "" }
+            /* «#m-…» مجلسٌ بعينه — يُذهب إليه في صفحة مدينته */
+            if let f = comps.fragment, f.hasPrefix("m-") { q["m"] = String(f.dropFirst(2)) }
         }
         query = q
         path = bare
