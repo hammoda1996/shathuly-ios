@@ -304,6 +304,9 @@ struct SuraPage: View {
     @State private var ready = false
     @State private var closed = false
     @State private var start: Double = 0
+    @State private var gate = Gate()
+
+    private final class Gate { var open = false }
 
     private var reading: Bool { from == "khatma" }
     private var posKey: String { "read_pos_" + item.id + (from.isEmpty ? "_x" : "") }
@@ -352,6 +355,8 @@ struct SuraPage: View {
 
     private func moved(_ r: Double) {
         if closed || Demo.on { return }
+        /* أوّلُ رسمٍ يقع من الأعلى قبل الذهاب إلى الموضع المحفوظ — فلا يُمحى به */
+        if r > 0 { gate.open = true } else if start > 0.005 && !gate.open { return }
         if reading {
             let sura = item.quranSura
             DispatchQueue.main.async { if !closed { Khatmas.shared.save(sura, r) } }
