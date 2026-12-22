@@ -40,7 +40,7 @@ struct AwradView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .background(p.bg.ignoresSafeArea())
+        .background(PageBg())
         .refreshable { await repo.refreshAll(); await loadStreak() }
         .task { await loadStreak() }
         .overlay(alignment: .bottomTrailing) {

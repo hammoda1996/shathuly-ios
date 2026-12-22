@@ -162,6 +162,18 @@ extension Demo {
             if i == 0 { it["progress_page"] = 37; it["progress_at"] = Clock.stamp(Date().addingTimeInterval(-3600)); it["favorite"] = true }
             items.append(it)
         }
+        /* للتصميم الجديد: مادّةٌ بصيغتين، وسلسلةٌ بحلقاتها، ومقطع */
+        func add(_ id: String, _ title: String, _ by: String, _ cat: String, _ kind: String, _ days: Double, _ more: JSON = [:]) {
+            var it: JSON = ["id": id, "title": title, "author": by, "category": cat, "kind": kind, "hits": 12, "file_url": "/api/uploads/x",
+                            "created_at": Clock.stamp(Date().addingTimeInterval(-86400 * days))]
+            for (k, v) in more { it[k] = v }
+            items.append(it)
+        }
+        add(audioId, "وردُ التجربة", "الملتقى", "الأوراد والأذكار", "audio", 2, ["duration_seconds": 562, "text_id": "w1", "has_text": true,
+            "progress_seconds": 143, "progress_pct": 0.25, "progress_at": Clock.stamp(Date().addingTimeInterval(-1800))])
+        add("w1", "وردُ التجربة", "الملتقى", "الأوراد والأذكار", "text", 3, ["size_bytes": 5200])
+        for n in 0..<4 { add("s\(n)", "مجلس الحِكَم", "الشيخ", "دروس", "audio", Double(1 + n * 7), ["duration_seconds": 3100 + n * 240, "broadcast": true]) }
+        add("v1", "أمسيةٌ في المديح", "فرقة الملتقى", "إنشاد", "link", 5, ["link_url": "https://www.youtube.com/watch?v=aaaaaaaaaaa", "duration_seconds": 754])
         return ["categories": ["التصوّف", "الأوراد", "الدروس", "القرآن الكريم"], "items": items]
     }
 }
@@ -227,6 +239,20 @@ extension Demo {
 
 extension Demo {
     static let bookId = "00000000-0000-4000-8000-000000000002"
+    static let audioId = "00000000-0000-4000-8000-000000000004"
+
+    /// تسجيلٌ مع نصّه وتوقيتِ كلماته (كلامٌ للتجربة لا وردٌ حقيقيّ) — للتصوير.
+    static func audio() -> JSON {
+        let body = "نصٌّ للتجربة\n\n" + Array(repeating: "هذا كلامٌ يُكتب هنا للتجربة وحدَها، تتلوّن فيه الكلمةُ التي يبلغها التسجيل، ويتحرّك معها النصُّ سطراً سطراً حتّى يبلغ آخرَه.", count: 9).joined(separator: "\n\n")
+        let count = body.split(whereSeparator: \.isWhitespace).count
+        let step = 560.0 / Double(count)
+        let rows = (0..<count).map { [Double($0) * step, Double($0 + 1) * step, Double($0)] }
+        let words = (try? JSONSerialization.data(withJSONObject: ["n": count, "rows": rows])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        return ["id": audioId, "title": "وردُ التجربة", "author": "الملتقى", "category": "الأوراد والأذكار", "kind": "audio",
+                "file_url": "/api/uploads/x", "hits": 31, "text_id": "w1", "text_title": "وردُ التجربة", "text_body": body,
+                "follow_words": words, "duration_seconds": 562, "progress_seconds": 143, "description": "نبذةٌ قصيرةٌ عن التسجيل."]
+    }
+
     static let threadId = "00000000-0000-4000-8000-000000000003"
 
     /// مادّةُ نصٍّ صوريّة — للتصوير.

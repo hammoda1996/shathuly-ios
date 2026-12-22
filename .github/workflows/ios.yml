@@ -70,7 +70,7 @@ jobs:
             xcrun simctl launch "$udid" com.shathuly.app
             sleep 30
             xcrun simctl io "$udid" screenshot "shots/$label-login.png"
-            for screen in awrad home tasbih majalis members prayer library chat member notify rules profile book thread live home; do
+            for screen in awrad home tasbih majalis members prayer library chat member notify rules profile book audio reading thread live home; do
               xcrun simctl terminate "$udid" com.shathuly.app || true
               sleep 2
               # بحدٍّ من الوقت: علِق الإطلاقُ مرّةً في محاكي الآيباد ساعةً حتّى أُلغي البناء كلُّه

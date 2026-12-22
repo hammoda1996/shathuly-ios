@@ -372,6 +372,32 @@ final class Repo: ObservableObject {
         }
     }
 
+    /// يُعدَّل سطرُ المادّة في الجهاز في الحال (موضعُ القراءة والفتحُ…) — والخادمُ يُخبَر وحدَه.
+    func patchItem(_ id: String, _ change: (inout LibItem) -> Void) {
+        guard var lib = library, let i = lib.items.firstIndex(where: { $0.id == id }) else { return }
+        change(&lib.items[i])
+        library = lib
+    }
+
+    func patchItems(_ change: (inout LibItem) -> Void) {
+        guard var lib = library else { return }
+        for i in lib.items.indices { change(&lib.items[i]) }
+        library = lib
+    }
+
+    func dropItem(_ id: String) {
+        guard var lib = library else { return }
+        lib.items.removeAll { $0.id == id }
+        library = lib
+    }
+
+    /// فُتحت المادّة: يُعدّ الفتحُ ويُقيَّد في «السجلّ».
+    func opened(_ id: String) {
+        patchItem(id) { $0.hits += 1; $0.openedAt = Date() }
+        if Demo.on { return }
+        Task { _ = try? await Net.send("POST", "/api/library/\(id)") }
+    }
+
     // MARK: - المحادثات
 
     @Published private(set) var conversations: [Conversation]?

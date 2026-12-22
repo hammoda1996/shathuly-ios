@@ -78,7 +78,7 @@ struct PrayerView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .background(p.bg.ignoresSafeArea())
+        .background(PageBg())
         .refreshable { await load() }
         .task { await load() }
     }

@@ -99,7 +99,7 @@ struct ChatListView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .background(p.bg.ignoresSafeArea())
+        .background(PageBg())
         .refreshable { await repo.refreshChat() }
         .task { await repo.refreshChat() }
         .onAppear { if shell.query["tab"] == "rooms" { tab = 1 } }

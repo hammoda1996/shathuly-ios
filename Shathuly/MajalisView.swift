@@ -87,7 +87,7 @@ struct MajalisView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .background(p.bg.ignoresSafeArea())
+        .background(PageBg())
         .refreshable { await repo.refreshMajalis() }
         .task { await repo.refreshMajalisIfStale() }
         .onChange(of: shell.query) { q in

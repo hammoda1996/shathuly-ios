@@ -37,6 +37,7 @@ final class Store {
     /// عند الخروج من الحساب — لا يبقى شيءٌ لصاحبه في الجهاز.
     func wipe() {
         logs = [:]
+        Keep.wipe()
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }

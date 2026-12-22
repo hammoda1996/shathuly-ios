@@ -14,63 +14,27 @@ struct LibItem: Identifiable, Hashable {
     let fileUrl: String
     let cover: String
     let size: Int64
-    let hits: Int
+    var hits: Int
     let createdAt: Date?
     var favorite: Bool
-    let page: Int
-    let seconds: Int
-    let progressAt: Date?
+    var page: Int
+    var seconds: Int
+    var progressAt: Date?
     let quranSura: Int
     /// تسجيلٌ معه نصُّه («📖 مع النصّ»)
     var hasText: Bool = false
     /// أيعدّلها هذا المشرف؟ — بحكم الخادم
     var canManage: Bool = false
-
-    var icon: String {
-        switch kind {
-        case "audio": return "🎧"
-        case "link": return "🔗"
-        case "text": return "📖"
-        default: return "📕"
-        }
-    }
-
-    var kindLabel: String {
-        switch kind {
-        case "audio": return "تسجيل صوتي"
-        case "link": return "رابط خارجي"
-        case "text": return "نصّ"
-        default: return "كتاب PDF"
-        }
-    }
-
-    var openLabel: String {
-        switch kind {
-        case "audio": return "استماع"
-        case "link": return "فتح الرابط"
-        default: return "قراءة"
-        }
-    }
-
-    var prettySize: String {
-        if size <= 0 { return "" }
-        if kind == "text" { return "\(max(1, Int((Double(size) / 5 / 200).rounded()))) دقيقة قراءة" }
-        let mb = Double(size) / 1_048_576
-        if mb >= 1 { return String(format: "%.1f م.ب", mb) }
-        return "\(max(1, Int(size / 1024))) ك.ب"
-    }
-
-    var whereLeft: String {
-        if kind == "audio" && seconds > 0 {
-            let m = seconds / 60, s = seconds % 60
-            return "عند الدقيقة \(m):\(s < 10 ? "0\(s)" : "\(s)")"
-        }
-        if page > 0 { return "عند صفحة \(page)" }
-        return ""
-    }
-
-    /// بدأها ولم يكد — كـ`started` في أندرويد.
-    var started: Bool { progressAt != nil && (page > 1 || seconds > 30) }
+    /// النصُّ المكتوبُ مادّةً وحدَه — يُفتح في قارئه من صفحة التسجيل.
+    var textId: String = ""
+    var duration: Int = 0
+    var pages: Int = 0
+    var thumb: String = ""
+    /// تسجيلُ درسٍ مباشر
+    var broadcast: Bool = false
+    /// كم بلغ منها (٠–١)
+    var pct: Double = 0
+    var openedAt: Date? = nil
 }
 
 struct LibraryData {
@@ -90,7 +54,12 @@ struct LibraryData {
                 page: it.int("progress_page"), seconds: it.int("progress_seconds"),
                 progressAt: Clock.parse(it.str("progress_at")),
                 quranSura: it.isNull("quran_sura") ? 0 : it.int("quran_sura"),
-                hasText: it.bool("has_text"), canManage: it.bool("can_manage")
+                hasText: it.bool("has_text"), canManage: it.bool("can_manage"),
+                textId: it.str("text_id"), duration: it.int("duration_seconds"), pages: it.int("pages"),
+                thumb: it.str("thumb_url"),
+                broadcast: it.bool("broadcast") || it.str("file_url").hasPrefix("/api/uploads/dars-"),
+                pct: (it["progress_pct"] as? NSNumber)?.doubleValue ?? 0,
+                openedAt: Clock.parse(it.str("opened_at"))
             )
         }
         return LibraryData(categories: cats, items: items)
@@ -101,838 +70,1176 @@ struct LibraryData {
 
 /// صفحاتُ المكتبة — كعناوين الموقع: `?shelf=` و`?series=` و`?quran=1`.
 enum LibPage: Equatable {
-    case main, shelf(String), series(String), quran
+    case main, shelf(String), series(String), quran, mine(String), col(String)
 }
 
-/// المكتبةُ بتصميمها الجديد — كصفحة الموقع (2.124): الرئيسةُ بحثٌ وأقسامٌ و«تابِع ما بدأت»
-/// وبطاقةُ القرآن ورفوفٌ أفقيّة، وصفحةُ الرفّ بطاقاتٌ هادئةٌ وأدواتُها في «⋯»، وصفحةُ السلسلة
-/// حلقاتُها، وصفحةُ القرآن «ختمتي» وفهرسُ السور. والقارئُ والمشغّلُ شاشةُ المادّة.
+/// بحثُ كلّ صفحةٍ وتصفيتُها — تبقى لها ما بقي التطبيق.
+struct LibSearch: Equatable {
+    var q = ""
+    var filters = Lib.Filters()
+    var sort = "new"
+    var limit = 30
+    var narrowed: Bool { !q.trimmingCharacters(in: .whitespaces).isEmpty || filters.active > 0 }
+}
+
+/// المكتبةُ بتصميمها الجديد — كـ`LibraryScreen.kt` في أندرويد: بحثٌ وتصفية، و«تابِع»، وبطاقةُ
+/// القرآن، والأقسامُ، وما أُضيف حديثاً؛ وصفحةُ كلّ قسمٍ وسلسلة، والقرآن، و«مكتبتي».
 struct LibraryView: View {
     @EnvironmentObject private var repo: Repo
     @EnvironmentObject private var shell: Shell
     @Environment(\.palette) private var p
-    @State private var q = ""
-    @State private var sort = "new"
-    @State private var page: LibPage = LibraryView.remembered
+    @ObservedObject private var audio = Audio.shared
+    @ObservedObject private var saved = Saved.shared
+    @State private var stack: [LibPage] = LibraryView.remembered
+    @State private var states: [String: LibSearch] = LibraryView.kept
     @State private var khatma: Khatma?
+    @State private var cols: [LibCollection]?
+    @State private var marks: [LibBookmark]?
     @State private var removing: LibItem?
-    @State private var failure = ""
+    @State private var filtering: String?
+    @State private var adding: LibItem?
+    @State private var order: [String]?
+    @State private var ask: Ask?
+    @State private var answer = ""
+    @State private var confirm: Confirm?
+    @State private var grid: [String: Bool] = [:]
+    @State private var entries: [LibEntry] = []
+    @StateObject private var quran = AyahSearch()
 
-    /// الصفحةُ تبقى بين الانتقالات: فالرجوعُ من مادّةٍ يعود إلى رفّها لا إلى رئيسة المكتبة.
-    static var remembered: LibPage = .main
+    /// تبقى الصفحةُ بين الانتقالات: فالرجوعُ من مادّةٍ يعود إلى قسمها لا إلى رئيسة المكتبة.
+    static var remembered: [LibPage] = [.main]
+    static var kept: [String: LibSearch] = [:]
 
     struct Khatma { let sura: Int; let progress: Double; let completed: Int }
+    struct Ask { let title: String; let run: (String) -> Void }
+    struct Confirm { let title: String; let yes: String; let run: () -> Void }
 
+    private var page: LibPage { stack.last ?? .main }
     private var isAdmin: Bool { shell.isAdmin || repo.snap?.isAdmin == true }
-    private let deep = Color(hex: 0x25523E)
+    private var items: [LibItem] { repo.library?.items ?? [] }
+    private var suras: [LibItem] { items.filter { $0.quranSura > 0 }.sorted { $0.quranSura < $1.quranSura } }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                if !failure.isEmpty {
-                    Text(failure).font(.app(size: 13, weight: .semibold)).foregroundColor(p.errFg)
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(p.errBg))
-                        .onTapGesture { failure = "" }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                switch page {
+                case .main: mainPage
+                case .shelf(let id): shelfPage(id)
+                case .series(let id): seriesPage(id)
+                case .quran: quranPage
+                case .mine(let tab): minePage(tab)
+                case .col(let id): collectionPage(id)
                 }
-                if let lib = repo.library {
-                    switch page {
-                    case .main: mainPage(lib)
-                    case .shelf(let id): shelfPage(lib, id)
-                    case .series(let id): seriesPage(lib, id)
-                    case .quran: quranPage(lib)
-                    }
-                } else {
-                    header
-                    EmptyCard(text: repo.libraryError.isEmpty ? "جارٍ الجلب…" : "\(repo.libraryError) — اسحب الشاشةَ للأسفل لتُعاد المحاولة")
-                }
-                StatusLine().padding(.top, 8)
+                StatusLine().padding(.top, 20)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 16)
-            .frame(maxWidth: 720)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
+            .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
         .id(pageKey)
         .scrollDismissesKeyboard(.interactively)
-        .background(p.bg.ignoresSafeArea())
-        .refreshable { await repo.refreshLibrary(); await loadKhatma() }
+        .background(PageBg())
+        .refreshable { await repo.refreshLibrary(); await loadKhatma(); await loadCols() }
         .task { await repo.refreshLibraryIfStale() }
         .task { await loadKhatma() }
-        .onAppear { applyQuery() }
+        .task { await loadCols() }
+        .onAppear { entries = Lib.entries(items); applyQuery() }
+        .onChange(of: items) { now in entries = Lib.entries(now) }
         .onChange(of: shell.query) { _ in applyQuery() }
-        .onChange(of: shell.libraryHome) { _ in page = .main }
-        .onChange(of: page) { new in
-            LibraryView.remembered = new
-            q = ""
-        }
-        .confirmationDialog(removing.map { "حذف «\($0.title)» (\(LibGroup.label($0.kind))) من المكتبة نهائياً؟" } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible) {
-            Button("نعم، احذف", role: .destructive) {
-                if let it = removing { Task { await remove(it) } }
+        .onChange(of: shell.libraryHome) { _ in stack = [.main] }
+        .onChange(of: stack) { new in LibraryView.remembered = new; order = nil }
+        .onChange(of: states) { LibraryView.kept = $0 }
+        .modifier(LibDialogs(removing: $removing, confirm: $confirm, ask: $ask, answer: $answer) { it in Task { await remove(it) } })
+        .sheet(isPresented: Binding(get: { filtering != nil }, set: { if !$0 { filtering = nil } })) {
+            let key = filtering ?? "home"
+            FilterSheet(base: base(key), term: state(key).q, f: state(key).filters, by: state(key).sort) { f, by in
+                states[key, default: LibSearch()].filters = f
+                states[key, default: LibSearch()].sort = by
+                states[key, default: LibSearch()].limit = 30
             }
-            Button("إلغاء", role: .cancel) {}
+            .environment(\.palette, p)
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $adding) { it in
+            CollectionSheet(item: it, cols: cols ?? []) { cols = $0 }
+                .environment(\.palette, p)
+                .presentationDetents([.medium, .large])
         }
     }
 
-    /// كلُّ صفحةٍ تبدأ من أعلاها.
+    // MARK: التنقّل
+
     private var pageKey: String {
         switch page {
-        case .main: return "main"
+        case .main: return "home"
         case .shelf(let s): return "shelf-" + s
         case .series(let s): return "series-" + s
         case .quran: return "quran"
+        case .mine: return "mine"
+        case .col(let s): return "col-" + s
         }
     }
+
+    private func go(_ to: LibPage) { stack.append(to) }
+    private func pop() { if stack.count > 1 { stack.removeLast() } }
 
     /// عنوانٌ جاء من صفحةٍ أخرى (`/library?quran=1` من «الفهرس»، و`?series=` من الحلقة).
     private func applyQuery() {
         let qy = shell.query
-        if qy["quran"] == "1" { page = .quran }
-        else if let s = qy["series"], !s.isEmpty { page = .series(s) }
-        else if let s = qy["shelf"], !s.isEmpty { page = .shelf(s) }
+        if qy["quran"] == "1" { stack = [.main, .quran] }
+        else if let s = qy["series"], !s.isEmpty { stack = [.main, .series(s)] }
+        else if let s = qy["shelf"], !s.isEmpty {
+            stack = [.main, s == "fav" ? .mine("fav") : .shelf(Lib.cats.contains { $0.id == s } ? s : "all")]
+        }
+        else if let s = qy["mine"], !s.isEmpty { stack = [.main, .mine(s)] }
         else { return }
         shell.clearQuery()
     }
 
+    private func open(_ item: LibItem) {
+        if item.kind == "link", !Lib.isVideo(item) {
+            guard let u = URL(string: item.linkUrl), u.scheme?.hasPrefix("http") == true else { return Toast.show("لا رابطَ لهذه المادّة") }
+            repo.opened(item.id)
+            UIApplication.shared.open(u)
+            return
+        }
+        shell.go("/library/\(item.id)")
+    }
+
+    private func state(_ key: String) -> LibSearch { states[key] ?? LibSearch() }
+
+    private func base(_ key: String) -> [LibEntry] {
+        guard key.hasPrefix("shelf-"), key != "shelf-all" else { return entries }
+        return Lib.inCat(String(key.dropFirst(6)), items, entries)
+    }
+
+    // MARK: الجلبُ والحفظ
+
     private func loadKhatma() async {
-        if Demo.on { return }
+        if Demo.on { khatma = Khatma(sura: 2, progress: 0.04, completed: 1); return }
         guard let o = try? await Net.get("/api/me/khatma"), let k = o.obj("khatma") else { return }
-        khatma = Khatma(sura: k.int("sura"), progress: (k["progress"] as? NSNumber)?.doubleValue ?? 0,
-                        completed: k.int("completed"))
+        khatma = Khatma(sura: k.int("sura"), progress: (k["progress"] as? NSNumber)?.doubleValue ?? 0, completed: k.int("completed"))
+    }
+
+    private func loadCols() async {
+        if Demo.on { cols = []; return }
+        if cols == nil, let d = repo.store.doc("lib_collections"), let o = (try? JSONSerialization.jsonObject(with: d.0)) as? JSON {
+            cols = LibCollection.list(o)
+        }
+        guard let o = try? await Net.get("/api/library/collections"), let list = LibCollection.list(o) else { return }
+        if let d = try? JSONSerialization.data(withJSONObject: o) { repo.store.saveDoc("lib_collections", d) }
+        cols = list
     }
 
     private func remove(_ it: LibItem) async {
         do {
             _ = try await Net.send("DELETE", "/api/library/\(it.id)")
-            await repo.refreshLibrary()
-        } catch {
-            failure = Net.message(error)
+            saved.remove(it)
+            repo.dropItem(it.id)
+        } catch { Toast.show(Net.message(error)) }
+    }
+
+    private func fav(_ e: LibEntry) {
+        Task {
+            if e.favorite { for it in e.items where it.favorite { await repo.setFavorite(it.id, false) } }
+            else { await repo.setFavorite(e.lead.id, true) }
+        }
+    }
+
+    private func change(_ id: String, _ body: JSON) {
+        Task {
+            do { _ = try await Net.send("PATCH", "/api/library/collections/\(id)", body) } catch { Toast.show(Net.message(error)) }
+            await loadCols()
+        }
+    }
+
+    private func create(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard n.count >= 2 else { return Toast.show("اكتب اسم المجموعة") }
+        Task {
+            do {
+                let o = try await Net.send("POST", "/api/library/collections", ["name": n])
+                await loadCols()
+                let id = o.str("id")
+                if !id.isEmpty { go(.col(id)) }
+            } catch { Toast.show(Net.message(error)) }
+        }
+    }
+
+    // MARK: قائمةُ «⋯»
+
+    private struct Extra { let label: String; var bad = false; let run: (LibItem) -> Void }
+
+    private func acts(_ extra: Extra? = nil) -> LibActs {
+        LibActs(menu: { AnyView(more($0, extra)) }, openSeries: { go(.series($0)) }, open: { open($0) })
+    }
+
+    private func more(_ e: LibEntry, _ extra: Extra?) -> some View {
+        Menu {
+            Button(e.favorite ? "★ أزلها من المحفوظة" : "☆ احفظها عندك") { fav(e) }
+            if e.type != .series {
+                Button("أضف إلى مجموعة…") { adding = e.lead }
+                ForEach(e.items.filter { $0.kind != "link" && !$0.fileUrl.isEmpty && saved.running[$0.id] == nil }) { it in
+                    let what = e.type == .work ? " (\(Lib.noun(it.kind)))" : ""
+                    if Saved.file(it) != nil {
+                        Button("احذفها من الجهاز" + what) { saved.remove(it) }
+                    } else {
+                        Button("حمّلها لتُفتح بلا شبكة" + what) {
+                            Task {
+                                let why = await saved.fetch(it)
+                                Toast.show(why.isEmpty ? "حُمّلت «\(it.title)» — تُفتح الآن بلا شبكة" : why)
+                            }
+                        }
+                    }
+                }
+            }
+            if let extra { Button(extra.label, role: extra.bad ? .destructive : nil) { extra.run(e.lead) } }
+            adminActs(e)
+        } label: {
+            Text("⋯").font(.app(size: 20, weight: .bold)).foregroundColor(p.b700)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("المزيد: \(e.title)")
+    }
+
+    @ViewBuilder
+    private func adminActs(_ e: LibEntry) -> some View {
+        if e.type == .series {
+            if isAdmin, page != .series(e.lead.id) { Section("للمشرف") { Button("إدارة الحلقات") { go(.series(e.lead.id)) } } }
+        } else if isAdmin || e.items.contains(where: \.canManage) {
+            Section("للمشرف") {
+                if isAdmin {
+                    ForEach(e.items.filter { $0.kind == "audio" && !$0.fileUrl.isEmpty }) { it in
+                        Button("تنزيل الصوت") { Task { await saved.export(it) } }
+                    }
+                }
+                ForEach(e.items.filter(\.canManage)) { it in
+                    let what = e.type == .single ? "المادّة" : Lib.noun(it.kind)
+                    Button("تعديل \(what)") { shell.goWeb("/library") }
+                    Button("حذف \(what)…", role: .destructive) { removing = it }
+                }
+            }
         }
     }
 
     // MARK: الأجزاء المشتركة
 
-    private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("مكتبة الملتقى").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
-                if let n = repo.library?.items.count {
-                    Text("\(LibGroup.num(n)) مادّة — قرآنٌ وأورادٌ ودروسٌ وكتبٌ وإنشاد")
-                        .font(.app(size: 12)).foregroundColor(p.b600)
-                }
-            }
-            Spacer()
-            if isAdmin {
-                PillButton(label: "+ إضافة مادّة", primary: true) { shell.goWeb("/library") }
-            }
-        }
+    private func rows(_ list: [LibEntry], _ extra: Extra? = nil, tools: Bool = true) -> some View {
+        let a = acts(extra)
+        return RowPanel(items: list) { LibRow(entry: $0, acts: a, tools: tools) }
     }
 
-    private var backButton: some View {
-        Button { page = .main } label: {
-            Text("← المكتبة").font(.app(size: 14, weight: .bold)).foregroundColor(p.primary)
-                .frame(minHeight: 44)
+    private func h2(_ t: String) -> some View { Text(t).font(.display(size: 15)).foregroundColor(p.b800) }
+
+    private func backTo(_ label: String = "المكتبة") -> some View {
+        Button { pop() } label: {
+            HStack(spacing: 4) {
+                Glyph(Li.back, 20, p.b700)
+                Text(label).font(.app(size: 14, weight: .bold)).foregroundColor(p.b700).lineLimit(1)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(Pressable())
+        .accessibilityLabel("رجوع إلى \(label)")
     }
 
-    private func searchRow(_ hint: String) -> some View {
+    @ViewBuilder
+    private func head(_ title: String, _ note: String = "", back: String = "المكتبة") -> some View {
+        backTo(back)
+        Text(title).font(.display(size: 20)).foregroundColor(p.b800)
+        if !note.isEmpty { Text(note).font(.app(size: 13)).foregroundColor(p.b600).padding(.top, 2) }
+    }
+
+    private func square(_ mark: Mark, _ label: String, box: CGFloat = 48, on: Bool = false, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Glyph(mark, 20, on ? p.onPrimary : p.b700)
+                .frame(width: box, height: box)
+                .flat(on ? p.primary : p.surface, radius: box > 46 ? 16 : 12, line: on ? p.primary : p.sand200)
+        }
+        .buttonStyle(Pressable())
+        .accessibilityLabel(label)
+    }
+
+    private func query(_ key: String) -> Binding<String> {
+        Binding(get: { state(key).q }, set: { v in
+            states[key, default: LibSearch()].q = v
+            states[key, default: LibSearch()].limit = 30
+        })
+    }
+
+    @ViewBuilder
+    private func searchBar(_ key: String, _ hint: String, extra: AnyView? = nil) -> some View {
+        let s = state(key)
+        let n = s.filters.active
         HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(p.b500)
-                TextField(hint, text: $q)
-                    .font(.app(size: 15))
-                    .submitLabel(.search)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 46)
-            .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.b200, lineWidth: 1))
-            Menu {
-                Picker("الترتيب", selection: $sort) {
-                    Text("الأحدث").tag("new")
-                    Text("الأكثر فتحاً").tag("hits")
-                    Text("أبجديّاً").tag("alpha")
+            SearchBox(hint: hint, text: query(key))
+            square(Li.sliders, n > 0 ? "التصفية والترتيب — \(arNum(n)) مفعّلة" : "التصفية والترتيب", on: n > 0 || s.sort != "new") { filtering = key }
+                .overlay(alignment: .topTrailing) {
+                    if n > 0 {
+                        Text(arNum(n)).font(.app(size: 11, weight: .bold)).foregroundColor(Color(hex: 0x1F4233))
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(p.fillGold)).overlay(Circle().stroke(p.surface, lineWidth: 2))
+                            .offset(x: -4, y: -4)
+                    }
                 }
-            } label: {
-                Text((["hits": "الأكثر فتحاً", "alpha": "أبجديّاً"][sort] ?? "الأحدث") + " ▾")
-                    .font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
-                    .padding(.horizontal, 12)
-                    .frame(height: 46)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.b200, lineWidth: 1))
-            }
-            .accessibilityLabel("الترتيب")
+            if let extra { extra }
         }
-    }
-
-    private func chips(_ lib: LibraryData, shelves: [LibShelf: [LibEntry]], favs: Int) -> some View {
-        var list = [ChipItem(id: "all", label: "الكلّ", target: .main, on: page == .main)]
-        for s in LibShelf.allCases where !(shelves[s]?.isEmpty ?? true) {
-            list.append(ChipItem(id: s.rawValue, label: "\(s.chip) \(LibGroup.num(shelves[s]?.count ?? 0))",
-                                 target: .shelf(s.rawValue), on: page == .shelf(s.rawValue)))
-        }
-        let suras = lib.items.filter { $0.quranSura > 0 }.count
-        if suras > 0 { list.append(ChipItem(id: "quran", label: "القرآن \(LibGroup.num(suras))", target: .quran, on: false)) }
-        list.append(ChipItem(id: "fav", label: "★ المحفوظة" + (favs > 0 ? " \(LibGroup.num(favs))" : ""),
-                             target: .shelf("fav"), on: page == .shelf("fav")))
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(list) { c in
-                    Button { page = c.target } label: {
-                        Text(c.label).font(.app(size: 14, weight: .bold))
-                            .foregroundColor(c.on ? .white : p.b700)
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
-                            .background(Capsule().fill(c.on ? p.primary : p.surface))
-                            .overlay(Capsule().stroke(c.on ? p.primary : p.b200, lineWidth: 1))
+        .padding(.top, 16)
+        let on = activeChips(key)
+        if !on.isEmpty {
+            Flow(spacing: 8, lineSpacing: 8) {
+                ForEach(on) { c in
+                    Button { c.off() } label: {
+                        HStack(spacing: 6) {
+                            Text(c.id).font(.app(size: 13, weight: .bold)).lineLimit(1)
+                            Glyph(Ic.close, 14, p.b800)
+                        }
+                        .foregroundColor(p.b800)
+                        .padding(.leading, 14).padding(.trailing, 10).frame(height: 36)
+                        .background(Capsule().fill(p.b100))
                     }
                     .buttonStyle(Pressable())
-                    .accessibilityAddTraits(c.on ? .isSelected : [])
+                    .accessibilityLabel("ارفع: \(c.id)")
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.top, 12)
         }
-        .padding(.horizontal, -16)
     }
 
-    struct ChipItem: Identifiable { let id: String; let label: String; let target: LibPage; let on: Bool }
+    private struct ActiveChip: Identifiable { let id: String; let off: () -> Void }
 
-    private func shelved(_ entries: [LibEntry]) -> [LibShelf: [LibEntry]] {
-        var m: [LibShelf: [LibEntry]] = [:]
-        for e in LibGroup.sorted(entries, by: sort) { m[LibGroup.shelf(e), default: []].append(e) }
-        return m
+    private func activeChips(_ key: String) -> [ActiveChip] {
+        let s = state(key), f = s.filters
+        var out: [ActiveChip] = []
+        func add(_ label: String, _ off: @escaping (inout LibSearch) -> Void) {
+            out.append(ActiveChip(id: label) { off(&states[key, default: LibSearch()]) })
+        }
+        if !f.kind.isEmpty { add(Lib.kinds.first { $0.id == f.kind }?.label ?? "") { $0.filters.kind = "" } }
+        if !f.topic.isEmpty { add(f.topic) { $0.filters.topic = "" } }
+        if !f.author.isEmpty { add(Lib.authors(base(key)).first { $0.key == f.author }?.name ?? f.author) { $0.filters.author = "" } }
+        if !f.period.isEmpty {
+            let range = [f.from.map { "من " + Lib.dayMonth($0) } ?? "", f.to.map { "إلى " + Lib.dayMonth($0) } ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+            add(f.period == "range" && !range.isEmpty ? range : Lib.periods.first { $0.id == f.period }?.label ?? "") {
+                $0.filters.period = ""
+                $0.filters.from = nil
+                $0.filters.to = nil
+            }
+        }
+        if s.sort != "new" { add(Lib.sorts.first { $0.id == s.sort }?.label ?? "") { $0.sort = "new" } }
+        return out
     }
 
-    private func sectionTitle(_ t: String) -> some View {
-        Text(t).font(.display(size: 15, weight: .bold)).foregroundColor(p.b700)
+    @ViewBuilder
+    private func results(_ key: String, _ all: [LibEntry], empty: String, suras: [LibItem] = [], tiled: Bool = false) -> some View {
+        let s = state(key)
+        let list = Lib.sort(Lib.filter(all, s.filters, s.q), s.sort)
+        let total = list.count + suras.count
+        if total == 0 {
+            VStack(spacing: 16) {
+                Text(s.narrowed ? "لا نتائج مطابقة — جرّب كلمةً أقصر، أو خفّف التصفية." : empty)
+                    .font(.app(size: 14)).foregroundColor(p.b700).multilineTextAlignment(.center)
+                if s.narrowed { SolidButton(label: "امسح البحث والتصفية", main: false) { states[key] = LibSearch() } }
+            }
+            .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 40)
+            .flat()
+        } else {
+            if s.narrowed { Text(Lib.resultsWord(total)).font(.app(size: 13)).foregroundColor(p.b600).padding(.bottom, 16) }
+            if !suras.isEmpty {
+                Text("من القرآن الكريم").font(.display(size: 14)).foregroundColor(p.b800).padding(.bottom, 8)
+                suraGrid(suras).padding(.bottom, list.isEmpty ? 0 : 16)
+            }
+            let shown = Array(list.prefix(s.limit))
+            if !shown.isEmpty {
+                if !tiled { rows(shown) }
+                else if shown[0].lead.kind == "link" {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 12, alignment: .top)], spacing: 20) {
+                        ForEach(shown) { VideoCard(entry: $0, acts: acts()) }
+                    }
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 20) {
+                        ForEach(shown) { BookCard(entry: $0, acts: acts()) }
+                    }
+                }
+            }
+            if list.count > shown.count {
+                OutlineButton(label: "اعرض المزيد (\(arNum(list.count - shown.count)))") { states[key, default: LibSearch()].limit += 30 }
+                    .padding(.top, 16)
+            }
+        }
+    }
+
+    /// قبل وصول المكتبة: هياكلُ السطور، أو سببُ تعذّرها.
+    @ViewBuilder
+    private var waiting: some View {
+        if repo.libraryError.isEmpty { Bones() } else { BlankCard(text: "\(repo.libraryError) — اسحب الشاشةَ للأسفل لتُعاد المحاولة") }
     }
 
     // MARK: الرئيسة
 
     @ViewBuilder
-    private func mainPage(_ lib: LibraryData) -> some View {
-        let entries = LibGroup.entries(lib.items)
-        let shelves = shelved(entries)
-        let term = q.trimmingCharacters(in: .whitespaces)
-        header
-        searchRow("ابحث بالعنوان أو المؤلّف…")
-        chips(lib, shelves: shelves, favs: entries.filter(\.favorite).count)
-
-        if !term.isEmpty {
-            let suras = lib.items.filter { $0.quranSura > 0 && Arabic.contains($0.title, term) }.sorted { $0.quranSura < $1.quranSura }
-            results(LibGroup.sorted(entries, by: sort).filter { LibGroup.matches($0, term) }, suras: suras, empty: "لا نتائج مطابقة لبحثك.")
-        } else if lib.items.isEmpty {
-            EmptyCard(text: "المكتبة فارغة بعد.")
-        } else {
-            resume(lib)
-            quranCard(lib)
-            ForEach(LibShelf.allCases) { s in
-                if let list = shelves[s], !list.isEmpty { shelfRow(s, list) }
+    private var mainPage: some View {
+        let s = state("home")
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("مكتبة الملتقى").font(.display(size: 20)).foregroundColor(p.b800)
+                Text(repo.library == nil ? "جارٍ الجلب…" : Lib.itemsWord(items.count)).font(.app(size: 13)).foregroundColor(p.b600)
             }
-        }
-    }
-
-    /// «تابِع ما بدأت» — تسجيلاتٌ سُمعت في الساعات العشر الأخيرة (بطلب صاحب الملتقى)، ثلاثةٌ في الأكثر.
-    @ViewBuilder
-    private func resume(_ lib: LibraryData) -> some View {
-        let since = Date().addingTimeInterval(-10 * 3600)
-        let list = Array(lib.items
-            .filter { $0.kind == "audio" && $0.seconds > 30 && ($0.progressAt ?? .distantPast) >= since }
-            .sorted { ($0.progressAt ?? .distantPast) > ($1.progressAt ?? .distantPast) }
-            .prefix(3))
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                sectionTitle("تابِع ما بدأت")
-                VStack(spacing: 0) {
-                    ForEach(Array(list.enumerated()), id: \.1.id) { i, it in
-                        if i > 0 { Rectangle().fill(p.b100).frame(height: 1) }
-                        Button { open(it) } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "waveform").foregroundColor(p.primary)
-                                    .frame(width: 44, height: 44)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(p.b50))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(it.title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
-                                    Text("استماع · " + it.whereLeft).font(.app(size: 12)).foregroundColor(p.b600)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                Text("تابِع").font(.app(size: 13, weight: .bold)).foregroundColor(.white)
-                                    .padding(.horizontal, 12).frame(height: 36)
-                                    .background(RoundedRectangle(cornerRadius: 10).fill(p.primary))
-                            }
-                            .padding(.horizontal, 14).padding(.vertical, 12)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
+            .lead()
+            Button { go(.mine("started")) } label: {
+                HStack(spacing: 8) {
+                    Glyph(Li.shelf, 20, p.b600)
+                    Text("مكتبتي").font(.app(size: 14, weight: .bold)).foregroundColor(p.b800)
                 }
-                .card()
-            }
-        }
-    }
-
-    /// بطاقةُ القرآن الكريم — بابُه وحدَه، وفيها موضعُ «ختمتي».
-    @ViewBuilder
-    private func quranCard(_ lib: LibraryData) -> some View {
-        let suras = lib.items.filter { $0.quranSura > 0 }
-        if !suras.isEmpty {
-            Button { page = .quran } label: {
-                HStack(spacing: 14) {
-                    quranIcon(52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("القرآن الكريم").font(.display(size: 17, weight: .bold)).foregroundColor(.white)
-                        Text(quranLine(suras)).font(.app(size: 13)).foregroundColor(.white.opacity(0.85))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("‹").font(.app(size: 20)).foregroundColor(.white.opacity(0.8))
-                }
-                .padding(16)
-                .background(RoundedRectangle(cornerRadius: 16).fill(deep))
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .flat(radius: 12, line: p.sand200)
             }
             .buttonStyle(Pressable())
+            if isAdmin { square(Ic.plus, "إضافة مادّة إلى المكتبة", box: 44) { shell.goWeb("/library") } }
         }
+        searchBar("home", "ابحث في المكتبة كلِّها…")
+        Color.clear.frame(height: 20)
+        if repo.library == nil { waiting }
+        else if s.narrowed || s.sort != "new" {
+            let t = s.q.trimmingCharacters(in: .whitespaces)
+            results("home", entries, empty: "المكتبة فارغة بعد.",
+                    suras: s.filters.active > 0 || t.isEmpty ? [] : suras.filter { Arabic.contains($0.title, t) })
+        } else { homeParts }
     }
 
-    private func quranLine(_ suras: [LibItem]) -> String {
-        let n = "\(LibGroup.num(suras.count)) سورة"
-        if let k = khatma, let s = suras.first(where: { $0.quranSura == k.sura }) {
-            return n + " · ختمتي عند \(s.title) \(LibGroup.num(Int((k.progress * 100).rounded())))٪"
+    @ViewBuilder
+    private var homeParts: some View {
+        let open = Lib.unfinished(items).filter { !audio.isMine($0.id) }
+        let recent = open.first.flatMap { Date().timeIntervalSince($0.progressAt ?? .distantPast) < 36000 ? $0 : nil }
+        let favs = items.filter(\.favorite).count
+        VStack(alignment: .leading, spacing: 16) {
+            if let recent { continueCard(recent, open.count - 1) }
+            else if !open.isEmpty || favs > 0 { shelfLine(open.count, favs) }
+            if !suras.isEmpty { quranBanner }
+            cats
         }
-        return n + " · بخطّ المصحف وتكبير الخطّ"
-    }
-
-    private func quranIcon(_ side: CGFloat) -> some View {
-        AsyncImage(url: URL(string: Site.origin + "/icons/quran.png")) { $0.resizable().scaledToFit() } placeholder: {
-            Circle().fill(p.gold500.opacity(0.2))
-        }
-        .frame(width: side, height: side)
-        .accessibilityHidden(true)
-    }
-
-    /// رفٌّ في الرئيسة: عنوانُه و«عرض الكلّ»، وبطاقاتٌ تمرّ أفقيّاً (والإنشادُ سطورٌ).
-    private func shelfRow(_ s: LibShelf, _ list: [LibEntry]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                sectionTitle(s.title)
+        if !entries.isEmpty {
+            HStack {
+                h2("أُضيف حديثاً")
                 Spacer()
-                Button { page = .shelf(s.rawValue) } label: {
-                    Text("عرض الكلّ (\(LibGroup.num(list.count))) ‹").font(.app(size: 13, weight: .bold)).foregroundColor(p.primary)
-                        .frame(minHeight: 32)
+                Button { go(.shelf("all")) } label: {
+                    HStack(spacing: 2) {
+                        Text("المكتبة كلُّها").font(.app(size: 14, weight: .bold)).foregroundColor(p.b700)
+                        Glyph(Li.forward, 16, p.b700)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(Pressable())
             }
-            if s == .inshad {
-                VStack(spacing: 0) {
-                    ForEach(Array(list.prefix(5).enumerated()), id: \.1.id) { i, e in
-                        if i > 0 { Rectangle().fill(p.b100).frame(height: 1) }
-                        inshadRow(e)
-                    }
-                }
-                .card()
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 10) {
-                        ForEach(list.prefix(12)) { e in
-                            switch s {
-                            case .books: bookTile(e)
-                            case .lessons: lessonTile(e)
-                            default: workTile(e)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 2)
-                }
-                .padding(.horizontal, -16)
-            }
+            .padding(.top, 20)
+            rows(Array(entries.prefix(6))).padding(.top, 6)
         }
     }
 
-    private func icon(_ e: LibEntry) -> String {
-        if e.type == .series || e.lead.kind == "audio" { return "waveform" }
-        if e.lead.kind == "link" { return "link" }
-        return "book"
-    }
-
-    private func workTile(_ e: LibEntry) -> some View {
-        Button { open(e) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Image(systemName: icon(e)).font(.app(size: 26)).foregroundColor(p.primary)
-                    .frame(maxWidth: .infinity).frame(height: 84)
-                    .background(p.b50)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(e.title).font(.display(size: 13, weight: .bold)).foregroundColor(p.b800)
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Text(LibGroup.formatsLine(e)).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
-                }
-                .padding(10)
-                .frame(height: 84, alignment: .topLeading)
+    private func shelfLine(_ open: Int, _ favs: Int) -> some View {
+        let bits = [open > 0 ? "\(Lib.itemsWord(open)) لم تُتمّها" : "", favs > 0 ? "\(arNum(favs)) محفوظة" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return Button { go(.mine(open > 0 ? "started" : "fav")) } label: {
+            HStack(spacing: 12) {
+                Glyph(Li.shelf, 20, p.b600)
+                (Text("تابِع من مكتبتك").bold().foregroundColor(p.b800) + Text(" — \(bits)").foregroundColor(p.b700))
+                    .font(.app(size: 14)).multilineTextAlignment(.leading).lead()
+                Glyph(Li.forward, 16, p.b600)
             }
-            .frame(width: 150)
-            .background(p.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.b100, lineWidth: 1))
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56)
+            .flat()
         }
         .buttonStyle(Pressable())
     }
 
-    private func lessonTile(_ e: LibEntry) -> some View {
-        let series = e.type == .series
-        let fresh = series && LibGroup.fresh(e.latest)
-        let badge = series ? (fresh ? "جديد" : LibGroup.episodes(e.items.count)) : (e.lead.kind == "audio" ? "تسجيل" : LibGroup.label(e.lead.kind))
-        let meta = series ? "\(LibGroup.episodes(e.items.count)) · آخرها \(LibGroup.dayMonth(e.latest))" : (e.author.isEmpty ? LibGroup.formatsLine(e) : e.author)
-        return Button { open(e) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: icon(e)).foregroundColor(.white)
-                        .frame(width: 40, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(deep))
-                    Spacer()
-                    Text(badge).font(.app(size: 12, weight: .bold))
-                        .foregroundColor(fresh ? p.gold600 : p.b700)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(fresh ? p.gold500.opacity(0.15) : p.b50))
+    private func continueCard(_ it: LibItem, _ others: Int) -> some View {
+        let listen = it.kind == "audio"
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                if listen { QuickPlay(item: it, box: 56) }
+                else if it.kind == "pdf" { BookCover(item: it, width: 48, plain: true) }
+                else { IconTile(mark: Li.text, tint: p.fill600, bg: p.b50, box: 56, size: 20, radius: 12) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(listen ? "تابِع الاستماع" : "تابِع القراءة").font(.app(size: 13, weight: .bold)).foregroundColor(p.b600)
+                    Text(it.title).font(.app(size: 16, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                    Text([it.author, Lib.whereLeft(it)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.app(size: 13)).foregroundColor(p.b600).lineLimit(1)
+                    PctTrack(value: max(0.03, Lib.pct(it)))
                 }
-                Text(e.title).font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Text(meta).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
+                .lead()
+            }
+            .padding(12)
+            .contentShape(Rectangle())
+            .onTapGesture { open(it) }
+            .accessibilityAction { open(it) }
+            if others > 0 {
+                Hr()
+                Button { go(.mine("started")) } label: {
+                    HStack {
+                        Text("وبقي غيرُها ممّا لم تُتمّه (\(arNum(others)))").font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
+                        Spacer()
+                        Glyph(Li.forward, 16, p.b700)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+        .flat()
+    }
+
+    private var emblem: some View { Image("QuranEmblem").resizable().scaledToFit().accessibilityHidden(true) }
+
+    private var quranBanner: some View {
+        let at = khatma.flatMap { k in suras.first { $0.quranSura == k.sura } }
+        let pct = khatma?.progress ?? 0
+        return Button { go(.quran) } label: {
+            HStack(spacing: 16) {
+                emblem.frame(width: 56, height: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("القرآن الكريم").font(.display(size: 18)).foregroundColor(.white)
+                    Text(at.map { "ختمتي عند \($0.title) — \(arNum(Int((pct * 100).rounded())))٪" } ?? "\(arNum(suras.count)) سورة — بخطّ المصحف")
+                        .font(.app(size: 14)).foregroundColor(.white.opacity(0.9))
+                    if at != nil { PctTrack(value: max(0.01, pct), fill: Color(hex: 0xD6B780), bed: .white.opacity(0.2)).padding(.top, 6) }
+                }
+                .lead()
+                Glyph(Li.forward, 20, .white.opacity(0.8))
+            }
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 16).fill(deepGreen))
+        }
+        .buttonStyle(Pressable())
+    }
+
+    private var cats: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            ForEach(Lib.cats) { c in
+                let n = Lib.inCat(c.id, items, entries).count
+                Button { go(.shelf(c.id)) } label: {
+                    VStack(spacing: 6) {
+                        Glyph(c.icon, 28, p.fill600)
+                        Text(c.title).font(.app(size: 13, weight: .bold)).foregroundColor(p.b800)
+                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+                        Text(arNum(n)).font(.app(size: 12)).foregroundColor(p.b600)
+                    }
+                    .padding(.horizontal, 2).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 104)
+                    .flat()
+                }
+                .buttonStyle(Pressable())
+                .accessibilityLabel("\(c.title)، \(arNum(n))")
+            }
+        }
+    }
+
+    // MARK: صفحةُ القسم
+
+    @ViewBuilder
+    private func shelfPage(_ id: String) -> some View {
+        let cat = Lib.cats.first { $0.id == id }
+        let key = "shelf-" + id
+        let title = cat?.title ?? "المكتبة كلُّها"
+        let tiled = id == "books" || id == "videos"
+        let isGrid = tiled && (grid[id] ?? (Keep.get("library_layout_" + id) != "list"))
+        head(title, cat?.note ?? "")
+        searchBar(key, cat == nil ? "ابحث في المكتبة كلِّها…" : "ابحث في \(title)…", extra: !tiled ? nil : AnyView(
+            square(isGrid ? Li.list : Li.grid, isGrid ? "اعرضها سطوراً" : "اعرضها شبكة") {
+                grid[id] = !isGrid
+                Keep.put("library_layout_" + id, isGrid ? "list" : "grid")
+            }
+        ))
+        Color.clear.frame(height: 16)
+        if repo.library == nil { waiting } else {
+            let shared = id == "lessons" && !state(key).narrowed ? (cols ?? []).filter(\.isPublic) : []
+            if !shared.isEmpty {
+                h2("مجموعاتٌ رتّبها المشرفون")
+                folders(shared).padding(.top, 8).padding(.bottom, 16)
+            }
+            results(key, base(key), empty: "لا موادّ في هذا القسم بعد.", tiled: isGrid)
+        }
+    }
+
+    // MARK: السلسلة
+
+    @ViewBuilder
+    private func seriesPage(_ id: String) -> some View {
+        if repo.library == nil { waiting }
+        else if let e = entries.first(where: { $0.type == .series && $0.items.contains { $0.id == id } }) {
+            let order = e.items.sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
+            backTo("الدروس والمجالس")
+            hero(e, order).padding(.top, 8)
+            HStack {
+                h2("الحلقات")
+                Spacer()
+                Text("الأحدث أوّلاً").font(.app(size: 13)).foregroundColor(p.b600)
+            }
+            .padding(.top, 20)
+            let a = acts()
+            RowPanel(items: e.items) { LibRow(entry: Lib.single($0), acts: a, episode: (order, e.title)) }.padding(.top, 10)
+            let others = entries.filter { $0.type == .series && $0.key != e.key }
+            if !others.isEmpty {
+                h2("سلاسل أخرى").padding(.top, 20)
+                rows(others, tools: false).padding(.top, 8)
+            }
+        } else {
+            backTo()
+            BlankCard(text: "لم تُوجد هذه السلسلة — لعلّ حلقاتها حُذفت.").padding(.top, 12)
+        }
+    }
+
+    private func hero(_ e: LibEntry, _ order: [LibItem]) -> some View {
+        let heard = e.items.filter(Lib.done).count
+        let next = order.first(where: Lib.started) ?? order.first { !Lib.done($0) } ?? order[0]
+        let latest = e.items[0]
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                IconTile(mark: Li.wave, tint: .white, bg: .white.opacity(0.1), box: 56, size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.title).font(.display(size: 20)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                    Text([e.author, e.category].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(size: 14)).foregroundColor(.white.opacity(0.9))
+                }
+            }
+            Text(Lib.episodes(e.items.count) + (heard == 0 ? "" : heard == e.items.count ? " — سمعتَها كلَّها" : " — سمعتَ منها \(arNum(heard))"))
+                .font(.app(size: 14)).foregroundColor(.white.opacity(0.9))
+            HStack(spacing: 10) {
+                Button { audio.play(latest, order, name: e.title, at: 0) } label: {
+                    HStack(spacing: 8) {
+                        Glyph(Li.play, 20, deepGreen)
+                        Text("الأحدث").font(.app(size: 15, weight: .bold)).foregroundColor(deepGreen)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.white))
+                }
+                .buttonStyle(Pressable())
+                if next.id != latest.id {
+                    Button { audio.play(next, order, name: e.title, at: 0) } label: {
+                        Text(Lib.started(next) || heard > 0 ? "تابِع السلسلة" : "من أوّلها").font(.app(size: 15, weight: .bold)).foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.4), lineWidth: 1))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(Pressable())
+                }
+            }
+        }
+        .padding(20).lead()
+        .background(RoundedRectangle(cornerRadius: 16).fill(deepGreen))
+    }
+
+    // MARK: القرآن الكريم
+
+    @ViewBuilder
+    private var quranPage: some View {
+        let all = suras
+        backTo()
+        HStack(spacing: 12) {
+            emblem.frame(width: 48, height: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("القرآن الكريم").font(.display(size: 20)).foregroundColor(p.b800)
+                Text((all.isEmpty ? "" : "\(arNum(all.count)) سورة — ") + "بخطّ المصحف وتكبير الخطّ").font(.app(size: 13)).foregroundColor(p.b600)
+            }
+        }
+        if repo.library == nil { waiting.padding(.top, 16) } else {
+            VStack(alignment: .leading, spacing: 8) {
+                SearchBox(hint: "كلمةٌ من آية، أو اسمُ سورة", text: $quran.q).padding(.horizontal, 12)
+                if quran.term.isEmpty { quranIndex(all) } else { quranHits(all) }
+            }
+            .padding(.vertical, 12)
+            .flat()
+            .padding(.top, 16)
+        }
+    }
+
+    @ViewBuilder
+    private func quranIndex(_ all: [LibItem]) -> some View {
+        if let s = all.first(where: { $0.quranSura == (khatma?.sura ?? 1) }) {
+            let n = khatma?.completed ?? 0
+            suraRow(s, "ختمتي" + (n > 0 ? " · أتممتَ \(khatmaCount(n)) قبلها" : ""), khatma == nil ? "ابدأ ختمةً من سورة الفاتحة" : s.title,
+                    badge: p.primary, ink: p.onPrimary, bg: p.b50.opacity(0.6), line: p.b200,
+                    pct: khatma.map { "\(arNum(Int(($0.progress * 100).rounded())))٪" } ?? "", bar: khatma?.progress) {
+                shell.goWeb("/library/\(s.id)?from=khatma")
+            }
+        }
+        if let last = all.filter({ $0.progressAt != nil }).max(by: { ($0.progressAt ?? .distantPast) < ($1.progressAt ?? .distantPast) }) {
+            suraRow(last, "تابعِ القراءة · آخرُ سورةٍ فتحتها", last.title, badge: p.gold500.opacity(0.15), ink: p.b700,
+                    bg: p.gold500.opacity(0.05), line: p.gold500.opacity(0.4), pct: "", bar: nil) { open(last) }
+        }
+        Hr().padding(.top, 4)
+        suraGrid(all, small: false).padding(.horizontal, 12).padding(.top, 4)
+    }
+
+    /// «ختمتي» تُقرأ بقارئ الموقع (`?from=khatma`) فهو الذي يُقدّم الختمةَ بالقراءة ويُتمّها.
+    private func suraRow(_ s: LibItem, _ top: String, _ label: String, badge: Color, ink: Color, bg: Color, line: Color,
+                         pct: String, bar: Double?, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            HStack(spacing: 12) {
+                Text(arNum(s.quranSura)).font(.app(size: 13, weight: .bold)).foregroundColor(ink)
+                    .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 12).fill(badge))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(top).font(.app(size: 13)).foregroundColor(p.b600)
+                    Text(label).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                    if let bar { PctTrack(value: max(0.03, bar)).padding(.top, 4) }
+                }
+                .lead()
+                if !pct.isEmpty { Text(pct).font(.app(size: 13)).foregroundColor(p.b600) }
+                Glyph(Li.forward, 16, p.b600)
             }
             .padding(14)
-            .frame(width: 220, height: 150, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 16).fill(p.surface))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.b100, lineWidth: 1))
+            .flat(bg, line: line)
         }
         .buttonStyle(Pressable())
-    }
-
-    private func bookTile(_ e: LibEntry) -> some View {
-        let cover = e.items.first { !$0.cover.isEmpty }.flatMap { absURL($0.cover) }
-        return Button { open(e) } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Group {
-                    if let cover {
-                        AsyncImage(url: cover) { $0.resizable().scaledToFill() } placeholder: { p.sand100 }
-                    } else {
-                        Text(e.title).font(.display(size: 12, weight: .bold)).foregroundColor(p.b800)
-                            .lineLimit(4).multilineTextAlignment(.leading)
-                            .padding(10)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                            .background(p.sand100)
-                    }
-                }
-                .frame(width: 112, height: 150)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.sand300.opacity(0.5), lineWidth: 1))
-                if cover != nil {
-                    Text(e.title).font(.app(size: 13, weight: .bold)).foregroundColor(p.b800).lineLimit(2)
-                }
-                Text(e.author.isEmpty ? LibGroup.formatsLine(e) : e.author).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
-            }
-            .frame(width: 112, alignment: .leading)
-        }
-        .buttonStyle(Pressable())
-    }
-
-    private func inshadRow(_ e: LibEntry) -> some View {
-        Button { open(e) } label: {
-            HStack(spacing: 12) {
-                Image(systemName: e.lead.kind == "link" ? "link" : "play.fill").font(.app(size: 14)).foregroundColor(p.primary)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(p.b50))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(e.title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
-                    Text([e.author, LibGroup.formatsLine(e)].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: صفحةُ الرفّ ونتائجُ البحث
-
-    @ViewBuilder
-    private func shelfPage(_ lib: LibraryData, _ id: String) -> some View {
-        let entries = LibGroup.entries(lib.items)
-        let shelves = shelved(entries)
-        let favs = LibGroup.sorted(entries.filter(\.favorite), by: sort)
-        let shelf = LibShelf(rawValue: id)
-        let title = id == "fav" ? "المحفوظة" : shelf?.title ?? ""
-        let note = id == "fav" ? "ما حفظتَه عندك بالنجمة من قائمة «⋯»" : shelf?.note ?? ""
-        let base = id == "fav" ? favs : shelf.flatMap { shelves[$0] } ?? []
-        let term = q.trimmingCharacters(in: .whitespaces)
-        backButton
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
-            if !note.isEmpty { Text(note).font(.app(size: 12)).foregroundColor(p.b600) }
-        }
-        searchRow("ابحث في \(title)…")
-        chips(lib, shelves: shelves, favs: favs.count)
-        results(term.isEmpty ? base : base.filter { LibGroup.matches($0, term) }, suras: [],
-                empty: !term.isEmpty ? "لا نتائج مطابقة لبحثك." : id == "fav" ? "لم تحفظ شيئاً بعد — احفظ ما تحبّ من قائمة «⋯» في بطاقته." : "لا موادّ هنا بعد.")
-    }
-
-    @ViewBuilder
-    private func results(_ list: [LibEntry], suras: [LibItem], empty: String) -> some View {
-        if !suras.isEmpty {
-            sectionTitle("من القرآن الكريم")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(suras) { s in suraTile(s, mine: false) }
-            }
-        }
-        if list.isEmpty && suras.isEmpty {
-            EmptyCard(text: empty)
-        } else {
-            ForEach(list) { entryCard($0) }
-        }
-    }
-
-    /// بطاقةُ القائمة: غلافٌ ورمز، والعنوانُ والمؤلّفُ وسطرُ الصيغ، وأزرارُ «اقرأ · استمع · الملفّ»، و«⋯».
-    private func entryCard(_ e: LibEntry) -> some View {
-        let cover = e.items.first { !$0.cover.isEmpty }.flatMap { absURL($0.cover) }
-        let left = e.items.map(\.whereLeft).first { !$0.isEmpty } ?? ""
-        let meta = e.type == .series
-            ? "\(LibGroup.episodes(e.items.count)) · آخرها \(LibGroup.dayMonth(e.latest))"
-            : ([LibGroup.formatsLine(e), e.type == .single ? e.lead.prettySize : ""].filter { !$0.isEmpty }.joined(separator: " · "))
-        return HStack(alignment: .top, spacing: 12) {
-            Group {
-                if let cover {
-                    AsyncImage(url: cover) { $0.resizable().scaledToFill() } placeholder: { p.b50 }
-                } else {
-                    Image(systemName: icon(e)).font(.app(size: 20)).foregroundColor(p.primary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(p.b50)
-                }
-            }
-            .frame(width: 56, height: 76)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.b100, lineWidth: 1))
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
-                (e.favorite ? Text("★ ").foregroundColor(Color(hex: 0xF59E0B)) : Text(""))
-                    .font(.display(size: 14, weight: .bold))
-                + Text(e.title).font(.display(size: 14, weight: .bold)).foregroundColor(p.b800)
-                if !e.author.isEmpty {
-                    Text(e.author).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1)
-                }
-                (Text(meta) + Text(left.isEmpty ? "" : " · " + left).fontWeight(.semibold).foregroundColor(p.b700))
-                    .font(.app(size: 12)).foregroundColor(p.b600)
-                Flow(spacing: 8, lineSpacing: 8) {
-                    if e.type == .series {
-                        actionButton("الحلقات", primary: true) { open(e) }
-                    } else {
-                        ForEach(Array(e.items.enumerated()), id: \.1.id) { i, it in
-                            actionButton(e.type == .single && it.kind == "link" ? "افتح الرابط" : LibGroup.action(it.kind), primary: i == 0) { open(it) }
-                        }
-                    }
-                }
-                .padding(.top, 4)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            moreMenu(e)
-        }
-        .padding(12)
-        .card()
-    }
-
-    private func actionButton(_ label: String, primary: Bool, _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) {
-            Text(label).font(.app(size: 13, weight: .bold))
-                .foregroundColor(primary ? .white : p.b700)
-                .padding(.horizontal, 16).frame(height: 36)
-                .background(RoundedRectangle(cornerRadius: 10).fill(primary ? p.primary : p.b50))
-        }
-        .buttonStyle(Pressable())
-    }
-
-    /// «⋯»: الحفظُ بالنجمة، وللمشرف تعديلُ كلّ صيغةٍ وحذفُها (والسلسلةُ صفحةُ حلقاتها).
-    private func moreMenu(_ e: LibEntry) -> some View {
-        Menu {
-            Button(e.favorite ? "★ أزلها من المحفوظة" : "☆ احفظها عندك") {
-                Task {
-                    if e.favorite { for it in e.items where it.favorite { await repo.setFavorite(it.id, false) } }
-                    else { await repo.setFavorite(e.lead.id, true) }
-                }
-            }
-            if e.type == .series {
-                if isAdmin { Section("للمشرف") { Button("إدارة الحلقات") { page = .series(e.lead.id) } } }
-            } else if e.items.contains(where: \.canManage) {
-                Section("للمشرف") {
-                    ForEach(e.items.filter(\.canManage)) { it in
-                        let what = e.type == .single ? "المادّة" : LibGroup.noun(it.kind)
-                        Button("تعديل \(what)") { shell.goWeb("/library?shelf=\(LibGroup.shelf(e).rawValue)") }
-                        Button("حذف \(what)…", role: .destructive) { removing = it }
-                    }
-                }
-            }
-        } label: {
-            Text("⋯").font(.app(size: 20, weight: .bold)).foregroundColor(p.b700)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel("المزيد: \(e.title)")
-    }
-
-    // MARK: صفحةُ السلسلة
-
-    @ViewBuilder
-    private func seriesPage(_ lib: LibraryData, _ id: String) -> some View {
-        let entries = LibGroup.entries(lib.items)
-        backButton
-        if let s = entries.first(where: { $0.type == .series && $0.items.contains { $0.id == id } }) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    Image(systemName: "waveform").font(.app(size: 24)).foregroundColor(.white)
-                        .frame(width: 56, height: 56)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.1)))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(s.title).font(.display(size: 20, weight: .bold)).foregroundColor(.white)
-                        Text([s.author, s.category].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.app(size: 13)).foregroundColor(.white.opacity(0.85))
-                    }
-                }
-                Button { open(s.lead) } label: {
-                    Label("استمع إلى الحلقة الأحدث", systemImage: "play.fill")
-                        .font(.app(size: 15, weight: .bold)).foregroundColor(deep)
-                        .frame(maxWidth: .infinity).frame(height: 48)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white))
-                }
-                .buttonStyle(Pressable())
-            }
-            .padding(20)
-            .background(RoundedRectangle(cornerRadius: 18).fill(deep))
-
-            HStack(alignment: .firstTextBaseline) {
-                sectionTitle("الحلقات")
-                Spacer()
-                Text("\(LibGroup.episodes(s.items.count)) · الأحدث أوّلاً").font(.app(size: 13)).foregroundColor(p.b600)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(s.items.enumerated()), id: \.1.id) { i, it in
-                    if i > 0 { Rectangle().fill(p.b100).frame(height: 1) }
-                    episodeRow(it, first: i == 0)
-                }
-            }
-            .card()
-
-            let others = entries.filter { $0.type == .series && $0.key != s.key }
-            if !others.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("سلاسل أخرى").font(.display(size: 14, weight: .bold)).foregroundColor(p.b700)
-                    Flow(spacing: 8, lineSpacing: 8) {
-                        ForEach(others) { o in
-                            actionButton("\(o.title) (\(LibGroup.episodes(o.items.count)))", primary: false) { page = .series(o.lead.id) }
-                        }
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(p.b200, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-            }
-        } else {
-            EmptyCard(text: "لم تُوجد هذه السلسلة — لعلّ حلقاتها حُذفت.")
-        }
-    }
-
-    private func episodeRow(_ it: LibItem, first: Bool) -> some View {
-        HStack(spacing: 4) {
-            Button { open(it) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "play.fill").font(.app(size: 14)).foregroundColor(p.primary)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(p.b50))
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            (it.favorite ? Text("★ ").foregroundColor(Color(hex: 0xF59E0B)) : Text(""))
-                            + Text(it.createdAt.map(LibGroup.weekdayDate) ?? it.title).foregroundColor(p.b800)
-                            if first, let d = it.createdAt, LibGroup.fresh(d) {
-                                Text("جديد").font(.app(size: 11, weight: .bold)).foregroundColor(p.gold600)
-                                    .padding(.horizontal, 8).padding(.vertical, 2)
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(p.gold500.opacity(0.15)))
-                            }
-                        }
-                        .font(.app(size: 15, weight: .bold))
-                        let sub = !it.whereLeft.isEmpty ? it.whereLeft : !it.description.isEmpty ? it.description : it.author
-                        if !sub.isEmpty { Text(sub).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.vertical, 12).padding(.leading, 14)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            Menu {
-                Button(it.favorite ? "★ أزلها من المحفوظة" : "☆ احفظها عندك") {
-                    Task { await repo.setFavorite(it.id, !it.favorite) }
-                }
-                if it.canManage {
-                    Section("للمشرف") {
-                        Button("تعديل الحلقة") { shell.goWeb("/library?series=\(it.id)") }
-                        Button("حذف…", role: .destructive) { removing = it }
-                    }
-                }
-            } label: {
-                Text("⋯").font(.app(size: 20, weight: .bold)).foregroundColor(p.b700)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("المزيد: \(it.title)")
-            .padding(.trailing, 6)
-        }
-    }
-
-    // MARK: صفحةُ القرآن الكريم
-
-    @ViewBuilder
-    private func quranPage(_ lib: LibraryData) -> some View {
-        let suras = lib.items.filter { $0.quranSura > 0 }.sorted { $0.quranSura < $1.quranSura }
-        let term = q.trimmingCharacters(in: .whitespaces)
-        backButton
-        HStack(spacing: 12) {
-            quranIcon(48)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("القرآن الكريم").font(.display(size: 20, weight: .bold)).foregroundColor(p.b800)
-                Text("\(LibGroup.num(suras.count)) سورة — بخطّ المصحف وتكبير الخطّ").font(.app(size: 12)).foregroundColor(p.b600)
-            }
-        }
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundColor(p.b500)
-            TextField("ابحث عن سورةٍ باسمها أو رقمها", text: $q).font(.app(size: 15))
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 46)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.b200, lineWidth: 1))
-
-        if term.isEmpty {
-            khatmaCard(suras)
-            if let last = suras.filter({ $0.progressAt != nil }).max(by: { ($0.progressAt ?? .distantPast) < ($1.progressAt ?? .distantPast) }) {
-                Button { open(last) } label: {
-                    HStack(spacing: 12) {
-                        Text(LibGroup.num(last.quranSura)).font(.app(size: 13, weight: .bold)).foregroundColor(p.b700)
-                            .frame(width: 44, height: 44)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(p.gold500.opacity(0.15)))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("تابعِ القراءة · آخرُ سورةٍ فتحتها").font(.app(size: 12)).foregroundColor(p.b600)
-                            Text(last.title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("‹").foregroundColor(p.b400)
-                    }
-                    .padding(14)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(p.gold500.opacity(0.05)))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.gold500.opacity(0.4), lineWidth: 1))
-                }
-                .buttonStyle(Pressable())
-            }
-        }
-        let shown = term.isEmpty ? suras : suras.filter { Arabic.contains($0.title, term) || "\($0.quranSura)" == term || LibGroup.num($0.quranSura) == term }
-        if shown.isEmpty {
-            EmptyCard(text: "لا سورةَ بهذا الاسم.")
-        } else {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(shown) { s in suraTile(s, mine: khatma?.sura == s.quranSura) }
-            }
-        }
-    }
-
-    /// «ختمتي» — موضعُ الختمة في الخادم، يتّصل بين الموقع والتطبيقين. وتُقرأ السورةُ منها بقارئ
-    /// الموقع (`?from=khatma`) فهو الذي يُقدّم الختمةَ بالقراءة ويُتمّها.
-    @ViewBuilder
-    private func khatmaCard(_ suras: [LibItem]) -> some View {
-        let sura = suras.first { $0.quranSura == (khatma?.sura ?? 1) }
-        if let sura {
-            Button { shell.goWeb("/library/\(sura.id)?from=khatma") } label: {
-                HStack(spacing: 12) {
-                    Text(LibGroup.num(sura.quranSura)).font(.app(size: 13, weight: .bold)).foregroundColor(.white)
-                        .frame(width: 44, height: 44)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(p.primary))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("ختمتي" + ((khatma?.completed ?? 0) > 0 ? " · أتممتَ \(khatmaCount(khatma?.completed ?? 0)) قبلها" : ""))
-                            .font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
-                        Text(khatma == nil ? "ابدأ ختمةً من سورة الفاتحة" : sura.title)
-                            .font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
-                        if let k = khatma {
-                            GeometryReader { g in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(p.b100)
-                                    Capsule().fill(p.gold500).frame(width: max(4, g.size.width * k.progress))
-                                }
-                            }
-                            .frame(height: 6)
-                            .padding(.top, 3)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if let k = khatma {
-                        Text("\(LibGroup.num(Int((k.progress * 100).rounded())))٪").font(.app(size: 12, weight: .semibold)).foregroundColor(p.b600)
-                    }
-                    Text("‹").foregroundColor(p.b400)
-                }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 16).fill(p.b50.opacity(0.6)))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.b200, lineWidth: 1))
-            }
-            .buttonStyle(Pressable())
-            .accessibilityElement(children: .combine)
-        }
+        .padding(.horizontal, 12)
     }
 
     private func khatmaCount(_ n: Int) -> String {
         if n == 1 { return "ختمةً واحدة" }
         if n == 2 { return "ختمتين" }
-        if (3...10).contains(n) { return "\(LibGroup.num(n)) ختمات" }
-        return "\(LibGroup.num(n)) ختمة"
+        return "\(arNum(n)) \((3...10).contains(n) ? "ختمات" : "ختمة")"
     }
 
-    private func suraTile(_ s: LibItem, mine: Bool) -> some View {
-        Button { open(s) } label: {
-            HStack(spacing: 10) {
-                Text(LibGroup.num(s.quranSura)).font(.app(size: 11, weight: .bold))
-                    .foregroundColor(mine ? .white : p.b700)
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(mine ? p.primary : p.b50))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(s.title.replacingOccurrences(of: "سورة ", with: ""))
-                        .font(.app(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
-                    if !s.description.isEmpty {
-                        Text(s.description).font(.app(size: 11)).foregroundColor(p.b600).lineLimit(1)
+    private func suraGrid(_ list: [LibItem], small: Bool = true) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+            ForEach(list) { s in
+                let here = !small && khatma?.sura == s.quranSura
+                Button { open(s) } label: {
+                    HStack(spacing: 10) {
+                        Text(arNum(s.quranSura)).font(.app(size: 12, weight: .bold)).foregroundColor(here ? p.onPrimary : p.b700)
+                            .frame(width: 32, height: 32).background(RoundedRectangle(cornerRadius: 8).fill(here ? p.primary : p.b50))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(small ? s.title : s.title.replacingOccurrences(of: "سورة ", with: ""))
+                                .font(.app(size: 14, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                            if !small, !s.description.isEmpty { Text(s.description).font(.app(size: 12)).foregroundColor(p.b600).lineLimit(1) }
+                        }
+                        .lead()
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 8).frame(minHeight: small ? 52 : 56)
+                    .flat(here ? p.b50.opacity(0.7) : p.surface, radius: small ? 16 : 12, line: here ? p.b300 : nil)
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func quranHits(_ all: [LibItem]) -> some View {
+        let t = quran.term
+        let named = all.filter { Arabic.contains($0.title, t) }
+        Hr()
+        VStack(alignment: .leading, spacing: 8) {
+            if !named.isEmpty { suraGrid(named, small: false) }
+            if t.count >= 2 {
+                if quran.asked != t { say("جارٍ البحث في الآيات…") }
+                else if !quran.error.isEmpty { FormNote(text: quran.error) }
+                else if quran.hits.isEmpty { if named.isEmpty { say("لا آيةَ فيها «\(t)»") } }
+                else {
+                    Text("\(arNum(quran.total)) آية" + (quran.total > quran.hits.count ? " — أوّلُ \(arNum(quran.hits.count)) منها" : ""))
+                        .font(.app(size: 12, weight: .bold)).foregroundColor(p.b600)
+                    ForEach(quran.hits) { h in
+                        Button { shell.goWeb("/library/\(h.item)?from=quran&ayah=\(h.ayah)") } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(h.title) · الآية \(arNum(h.ayah))").font(.app(size: 12, weight: .bold)).foregroundColor(p.gold600)
+                                Text(h.text).font(.custom(Mushaf.hafs, fixedSize: 18 * Typeface.scale)).foregroundColor(p.b800)
+                                    .lineSpacing(6).lineLimit(3).multilineTextAlignment(.leading)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 10).lead()
+                            .flat(radius: 12, line: p.b100)
+                        }
+                        .buttonStyle(Pressable())
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 10)
-            .frame(minHeight: 56)
-            .background(RoundedRectangle(cornerRadius: 12).fill(mine ? p.b50.opacity(0.7) : p.surface))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(mine ? p.b300 : p.b100, lineWidth: 1))
+        }
+        .padding(.horizontal, 12).padding(.top, 4)
+    }
+
+    private func say(_ t: String) -> some View {
+        Text(t).font(.app(size: 13)).foregroundColor(p.b600).frame(maxWidth: .infinity).padding(.vertical, 16)
+    }
+
+    // MARK: مكتبتي
+
+    private struct MineTab { let id: String; let label: String; let icon: Mark }
+    private static let tabs = [
+        MineTab(id: "started", label: "لم تُتمّها", icon: Li.wave), MineTab(id: "fav", label: "المحفوظة", icon: Li.star),
+        MineTab(id: "history", label: "السجلّ", icon: Li.history), MineTab(id: "collections", label: "مجموعاتي", icon: Li.folder),
+        MineTab(id: "marks", label: "العلامات", icon: Li.mark),
+    ]
+
+    @ViewBuilder
+    private func minePage(_ tab: String) -> some View {
+        let at = Self.tabs.contains { $0.id == tab } ? tab : "started"
+        head("مكتبتي")
+        HStack(spacing: 4) {
+            ForEach(Self.tabs, id: \.id) { t in
+                let on = t.id == at
+                Button { stack[stack.count - 1] = .mine(t.id) } label: {
+                    VStack(spacing: 4) {
+                        Glyph(t.icon, 20, on ? p.onPrimary : p.b700)
+                        Text(t.label).font(.app(size: 12, weight: .bold)).foregroundColor(on ? p.onPrimary : p.b700).lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.primary : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(Pressable())
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .flat()
+        .padding(.vertical, 16)
+        if repo.library == nil { waiting } else {
+            switch at {
+            case "fav":
+                let l = entries.filter(\.favorite)
+                if l.isEmpty { BlankCard(text: "لم تحفظ شيئاً بعد — احفظ ما تحبّ من قائمة «⋯» في بطاقته.") } else { rows(l) }
+            case "history": history
+            case "marks": marksTab
+            case "collections": collectionsTab
+            default:
+                let l = Lib.unfinished(items)
+                if l.isEmpty { BlankCard(text: "ما تبدأ قراءته أو سماعه ولا تُتمّه يُحفظ هنا بموضعه، فترجع إليه متى شئت.") }
+                else { rows(l.map(Lib.single), Extra(label: "أزلها من هذه القائمة", run: forget)) }
+            }
+        }
+    }
+
+    private func forget(_ it: LibItem) {
+        Task {
+            do {
+                if !Demo.on { _ = try await Net.send("DELETE", "/api/library/\(it.id)/progress") }
+                for k in ["lib_sec_", "lib_at_", "lib_page_", "read_pos_"] { Keep.put(k + it.id, "0") }
+                repo.patchItem(it.id) { $0.progressAt = nil; $0.page = 0; $0.seconds = 0; $0.pct = 0 }
+            } catch { Toast.show(Net.message(error)) }
+        }
+    }
+
+    private struct Day: Identifiable { let id: String; let list: [LibItem] }
+
+    private var days: [Day] {
+        let list = Array(items.filter { $0.openedAt != nil }.sorted { $0.openedAt! > $1.openedAt! }.prefix(100))
+        let today = Calendar.current.startOfDay(for: Date())
+        func back(_ n: Double) -> Date { today.addingTimeInterval(-n * 86400) }
+        let cuts: [(String, Date, Date)] = [("اليوم", today, .distantFuture), ("أمس", back(1), today),
+                                            ("هذا الأسبوع", back(6), back(1)), ("قبل ذلك", .distantPast, back(6))]
+        return cuts.map { c in Day(id: c.0, list: list.filter { $0.openedAt! >= c.1 && $0.openedAt! < c.2 }) }.filter { !$0.list.isEmpty }
+    }
+
+    @ViewBuilder
+    private var history: some View {
+        let all = days
+        if all.isEmpty { BlankCard(text: "ما تفتحه من المكتبة يُقيَّد هنا لك وحدَك — ولك أن تمحوه.") } else {
+            ForEach(all) { d in
+                h2(d.id).padding(.top, d.id == all[0].id ? 0 : 20)
+                rows(d.list.map(Lib.single), Extra(label: "امحُها من السجلّ") { clear($0.id) }).padding(.top, 8)
+            }
+            OutlineButton(label: "امحُ السجلّ") {
+                confirm = Confirm(title: "تمحو سجلَّ ما فتحتَه كلَّه؟ (لا يمسّ المحفوظةَ ولا مواضعَ القراءة)", yes: "امحُه") { clear("") }
+            }
+            .padding(.top, 20)
+        }
+    }
+
+    private func clear(_ id: String) {
+        Task {
+            do {
+                if !Demo.on { _ = try await Net.send("DELETE", "/api/library/history" + (id.isEmpty ? "" : "?id=\(id)")) }
+                repo.patchItems { if id.isEmpty || $0.id == id { $0.openedAt = nil } }
+            } catch { Toast.show(Net.message(error)) }
+        }
+    }
+
+    private struct MarkRow: Identifiable { let mark: LibBookmark; let item: LibItem; var id: String { mark.id } }
+
+    @ViewBuilder
+    private var marksTab: some View {
+        Group {
+            if let marks {
+                let list = marks.compactMap { m in items.first { $0.id == m.item }.map { MarkRow(mark: m, item: $0) } }
+                if list.isEmpty { BlankCard(text: "ضع علامةً في كتابٍ أو تسجيلٍ أو نصٍّ بزرّ «علامة» في صفحته، فتجدها هنا وترجع إلى موضعها.") }
+                else { RowPanel(items: list) { markRow($0) } }
+            } else { Bones(n: 3) }
+        }
+        .task {
+            if Demo.on { marks = []; return }
+            if let o = try? await Net.get("/api/library/bookmarks") { marks = LibBookmark.list(o) } else if marks == nil { marks = [] }
+        }
+    }
+
+    private func markRow(_ r: MarkRow) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                BookView.jump = (r.item.id, r.mark.at)
+                open(r.item)
+            } label: {
+                HStack(spacing: 12) {
+                    Glyph(Li.mark, 20, p.gold600)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(r.mark.note.isEmpty ? r.item.title : r.mark.note).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                        Text([r.mark.note.isEmpty ? "" : r.item.title, r.mark.place].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.app(size: 13)).foregroundColor(p.b600).lineLimit(1)
+                    }
+                    .lead()
+                }
+                .padding(.leading, 14).frame(minHeight: 60).contentShape(Rectangle())
+            }
+            .buttonStyle(Pressable())
+            Menu {
+                Button("احذف العلامة", role: .destructive) {
+                    marks?.removeAll { $0.id == r.mark.id }
+                    Task { _ = try? await Net.send("DELETE", "/api/library/bookmarks?id=\(r.mark.id)") }
+                }
+            } label: { dots }
+                .accessibilityLabel("المزيد: علامة في \(r.item.title)")
+        }
+        .padding(.trailing, 4)
+    }
+
+    private var dots: some View {
+        Text("⋯").font(.app(size: 20, weight: .bold)).foregroundColor(p.b700).frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+
+    // MARK: المجموعات
+
+    private func folders(_ list: [LibCollection]) -> some View {
+        RowPanel(items: list) { c in
+            Button { go(.col(c.id)) } label: {
+                HStack(spacing: 12) {
+                    IconTile(mark: Li.folder, tint: p.fill600, bg: p.b50, box: 44, size: 20, radius: 12)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.name).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1)
+                        Text(colNote(c, c.items.count, c.owner)).font(.app(size: 13)).foregroundColor(p.b600).lineLimit(1)
+                    }
+                    .lead()
+                    Glyph(Li.forward, 16, p.b600)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10).contentShape(Rectangle())
+            }
+            .buttonStyle(Pressable())
+        }
+    }
+
+    private func colNote(_ c: LibCollection, _ n: Int, _ by: String) -> String {
+        [Lib.itemsWord(n), c.isPublic ? (c.mine ? "تظهر لكلّ الأعضاء" : by) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var collectionsTab: some View {
+        let mine = (cols ?? []).filter(\.mine), shared = (cols ?? []).filter { !$0.mine }
+        OutlineButton(label: "＋ مجموعةٌ جديدة") {
+            answer = ""
+            ask = Ask(title: "اسم المجموعة الجديدة") { create($0) }
+        }
+        .padding(.bottom, 20)
+        if mine.isEmpty { BlankCard(text: "اجمع ما تحبّ في مجموعةٍ باسمٍ تختاره — وردَك، أو دروساً تسمعها متتابعة — وأضف إليها من قائمة «⋯».") }
+        else { folders(mine) }
+        if !shared.isEmpty {
+            h2("مجموعاتٌ رتّبها المشرفون").padding(.top, 20)
+            folders(shared).padding(.top, 8)
+        }
+    }
+
+    @ViewBuilder
+    private func collectionPage(_ id: String) -> some View {
+        backTo("مجموعاتي")
+        if let c = cols?.first(where: { $0.id == id }) {
+            let list = (order ?? c.items).compactMap { x in items.first { $0.id == x } }
+            let audios = list.filter { $0.kind == "audio" }
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.name).font(.display(size: 20)).foregroundColor(p.b800)
+                    Text(colNote(c, list.count, "رتّبها \(c.owner)")).font(.app(size: 13)).foregroundColor(p.b600)
+                }
+                .lead()
+                if c.mine { colMenu(c) }
+            }
+            if list.isEmpty {
+                BlankCard(text: "المجموعةُ خالية — افتح المكتبة، ومن قائمة «⋯» في أيّ مادّةٍ اختر «أضف إلى مجموعة».").padding(.top, 16)
+            } else {
+                HStack(spacing: 8) {
+                    if !audios.isEmpty {
+                        SolidButton(label: audios.count > 1 ? "شغّلها متتابعة" : "شغّل", mark: Li.play, height: 48, wide: true) {
+                            audio.play(audios.first(where: Lib.started) ?? audios.first { !Lib.done($0) } ?? audios[0], audios, name: c.name, at: 0)
+                        }
+                    }
+                    if c.mine, list.count > 1 {
+                        OutlineButton(label: order == nil ? "رتّبها" : "تمّ الترتيب", wide: false) {
+                            if let o = order { order = nil; change(id, ["items": o]) } else { order = list.map(\.id) }
+                        }
+                    }
+                }
+                .padding(.top, 16)
+                if order != nil { sorter(list).padding(.top, 16) } else {
+                    rows(list.map(Lib.single), c.mine ? Extra(label: "أخرجها من المجموعة", bad: true) { change(id, ["remove": $0.id]) } : nil)
+                        .padding(.top, 16)
+                }
+            }
+        } else if cols != nil, repo.library != nil {
+            BlankCard(text: "لم تُوجد هذه المجموعة — لعلّها حُذفت.").padding(.top, 12)
+        } else { waiting.padding(.top, 12) }
+    }
+
+    private func colMenu(_ c: LibCollection) -> some View {
+        Menu {
+            Button("غيّر اسمها") {
+                answer = c.name
+                ask = Ask(title: "اسم المجموعة") { n in
+                    let t = n.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if t.count >= 2, t != c.name { change(c.id, ["name": t]) }
+                }
+            }
+            Button("احذف المجموعة…", role: .destructive) {
+                confirm = Confirm(title: "حذف مجموعة «\(c.name)»؟ (موادُّها تبقى في المكتبة)", yes: "حذف") {
+                    Task {
+                        do {
+                            _ = try await Net.send("DELETE", "/api/library/collections/\(c.id)")
+                            pop()
+                            await loadCols()
+                        } catch { Toast.show(Net.message(error)) }
+                    }
+                }
+            }
+            if isAdmin { Button(c.isPublic ? "أخفها عن الأعضاء" : "أظهرها لكلّ الأعضاء") { change(c.id, ["public": !c.isPublic]) } }
+        } label: { dots }
+            .accessibilityLabel("المزيد: \(c.name)")
+    }
+
+    private func sorter(_ list: [LibItem]) -> some View {
+        RowPanel(items: list) { it in
+            let i = list.firstIndex { $0.id == it.id } ?? 0
+            HStack(spacing: 8) {
+                Text(arNum(i + 1)).font(.app(size: 13)).foregroundColor(p.b600).frame(width: 24)
+                Text(it.title).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1).lead()
+                GlyphButton(Ic.up, "ارفع: \(it.title)") { order?.swapAt(i, i - 1) }.disabled(i == 0).opacity(i == 0 ? 0.3 : 1)
+                GlyphButton(Ic.down, "أنزل: \(it.title)") { order?.swapAt(i, i + 1) }.disabled(i == list.count - 1).opacity(i == list.count - 1 ? 0.3 : 1)
+            }
+            .padding(.leading, 14).padding(.trailing, 6).frame(minHeight: 56)
+        }
+    }
+}
+
+/// أسئلةُ المكتبة: حذفٌ، وتأكيد، واسمٌ يُكتب.
+private struct LibDialogs: ViewModifier {
+    @Binding var removing: LibItem?
+    @Binding var confirm: LibraryView.Confirm?
+    @Binding var ask: LibraryView.Ask?
+    @Binding var answer: String
+    let remove: (LibItem) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(removing.map { "حذف «\($0.title)» من المكتبة نهائياً؟" } ?? "",
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+                Button("نعم، احذف", role: .destructive) { if let it = removing { remove(it) } }
+                Button("إلغاء", role: .cancel) {}
+            }
+            .confirmationDialog(confirm?.title ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
+                                titleVisibility: .visible) {
+                Button(confirm?.yes ?? "نعم", role: .destructive) { confirm?.run() }
+                Button("إلغاء", role: .cancel) {}
+            }
+            .alert(ask?.title ?? "", isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } })) {
+                TextField("الاسم", text: $answer)
+                Button("حفظ") { ask?.run(answer) }
+                Button("إلغاء", role: .cancel) {}
+            }
+    }
+}
+
+/// بحثُ الآيات — في الخادم، بعد لحظةٍ من آخر حرف.
+@MainActor
+final class AyahSearch: ObservableObject {
+    struct Hit: Identifiable { let item: String; let title: String; let ayah: Int; let text: String; var id: String { "\(item)-\(ayah)" } }
+
+    @Published var q = "" { didSet { if q != oldValue { ask() } } }
+    @Published private(set) var hits: [Hit] = []
+    @Published private(set) var total = 0
+    @Published private(set) var asked = ""
+    @Published private(set) var error = ""
+    private var task: Task<Void, Never>?
+
+    var term: String { q.trimmingCharacters(in: .whitespaces) }
+
+    private func ask() {
+        task?.cancel()
+        let t = term
+        guard t.count >= 2 else { asked = ""; return }
+        task = Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            if Task.isCancelled { return }
+            var next: [Hit] = [], n = 0, why = ""
+            do {
+                let o = try await Net.get("/api/library/quran-search?q=" + (t.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+                next = o.arr("results").map { Hit(item: $0.str("id"), title: $0.str("title"), ayah: $0.int("ayah"), text: $0.str("text")) }
+                n = o.int("total")
+            } catch { why = Net.message(error) }
+            if Task.isCancelled { return }
+            hits = next
+            total = n
+            error = why
+            asked = t
+        }
+    }
+}
+
+/// «أضف إلى مجموعة».
+struct CollectionSheet: View {
+    @Environment(\.palette) private var p
+    let item: LibItem
+    @State var cols: [LibCollection]
+    let changed: ([LibCollection]) -> Void
+    @State private var name = ""
+    @State private var busy = false
+
+    var body: some View {
+        let mine = cols.filter(\.mine)
+        SheetBox(title: "أضف إلى مجموعة") {
+            Text("«\(item.title)»").font(.app(size: 14)).foregroundColor(p.b600).padding(.bottom, 12)
+            if !mine.isEmpty { RowPanel(items: mine) { row($0) }.padding(.bottom, 16) }
+            HStack(spacing: 8) {
+                Field(hint: "اسم مجموعةٍ جديدة", text: $name, max: 80)
+                SolidButton(label: "＋ أنشئ", height: 48, busy: busy) { create() }
+            }
+        }
+    }
+
+    private func row(_ c: LibCollection) -> some View {
+        let on = c.items.contains(item.id)
+        return Button { run { _ = try await Net.send("PATCH", "/api/library/collections/\(c.id)", [on ? "remove" : "add": item.id]) } } label: {
+            HStack(spacing: 12) {
+                Glyph(Li.folder, 20, p.b600)
+                Text(c.name).font(.app(size: 15, weight: .bold)).foregroundColor(p.b800).lineLimit(1).lead()
+                Text(arNum(c.items.count)).font(.app(size: 13)).foregroundColor(p.b600)
+                RoundedRectangle(cornerRadius: 6).fill(on ? p.primary : .clear)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? p.primary : p.b200, lineWidth: 1))
+                    .overlay { if on { Glyph(Li.check, 16, p.onPrimary) } }
+                    .frame(width: 24, height: 24)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 52).contentShape(Rectangle())
         }
         .buttonStyle(Pressable())
+        .disabled(busy)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    // MARK: الفتح
-
-    private func open(_ e: LibEntry) {
-        if e.type == .series { page = .series(e.lead.id) } else { open(e.lead) }
-    }
-
-    private func open(_ item: LibItem) {
-        if item.kind == "link" {
-            if let u = URL(string: item.linkUrl), u.scheme?.hasPrefix("http") == true { UIApplication.shared.open(u) }
-            return
+    private func create() {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard n.count >= 2 else { return Toast.show("اكتب اسم المجموعة") }
+        run {
+            let o = try await Net.send("POST", "/api/library/collections", ["name": n])
+            name = ""
+            let id = o.str("id")
+            if !id.isEmpty { _ = try await Net.send("PATCH", "/api/library/collections/\(id)", ["add": item.id]) }
         }
-        shell.go("/library/\(item.id)")
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await work()
+                let o = try await Net.get("/api/library/collections")
+                if let l = LibCollection.list(o) { cols = l; changed(l) }
+            } catch { Toast.show(Net.message(error)) }
+        }
     }
 }

@@ -21,6 +21,8 @@ final class Shell: NSObject, ObservableObject {
     @Published private(set) var webOnly: String?
     /// صفحةٌ ملأت الشاشة (قارئ الكتب) — فيُخفى الشريط.
     @Published private(set) var immersive = false
+    /// صفحةُ الاستماع: بلا الشريط الأعلى ولا المشغّل المصغّر (لها رأسُها ومشغّلُها).
+    @Published var bare = false
     /// وضعُ الموقع الليليّ — ليوافقه لونُ الشريط.
     @Published private(set) var dark = false
     /// للمشرف بابُ «التحكم» الذهبيّ.
@@ -91,6 +93,7 @@ final class Shell: NSObject, ObservableObject {
             case "rules": path = "/rules"
             case "profile": path = "/profile"
             case "book": path = "/library/" + Demo.bookId
+            case "audio", "reading": path = "/library/" + Demo.audioId
             case "thread": path = "/chat/" + Demo.threadId
             case "live": path = "/live"
             default: path = "/tasks"
@@ -149,6 +152,11 @@ final class Shell: NSObject, ObservableObject {
         if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
         go(target)
         webOnly = bare
+    }
+
+    /// مادّةٌ مكانَ مادّة (صيغةٌ أخرى، أو الحلقةُ التالية) — فالرجوعُ منها إلى حيث جاء لا إلى التي قبلها.
+    func replace(_ target: String) {
+        path = target
     }
 
     /// رجوعٌ من صفحةٍ فرعيّة — بتاريخ الموقع (فالانتقالُ إليها كان بموجّهه)،

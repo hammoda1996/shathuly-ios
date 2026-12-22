@@ -55,24 +55,29 @@ struct MemberRow: Identifiable, Hashable {
 
 /// توحيدُ الكتابة العربيّة للبحث والمقارنة — كـ`Arabic.kt` (الهمزات والياء والتاء المربوطة والتشكيل).
 enum Arabic {
+    /// حرفاً حرفاً لا مقطعاً مقطعاً: فالحرفُ بحركته مقطعٌ واحدٌ في سويفت، وكان المشكولُ لا يُوجد في البحث.
     static func normalize(_ s: String) -> String {
-        var out = ""
-        for ch in s.lowercased() {
-            switch ch {
-            case "ی", "ۍ", "ې", "ى": out.append("ي")
-            case "ک", "ڪ": out.append("ك")
-            case "ھ", "ہ", "ﻩ": out.append("ه")
-            case "آ", "أ", "إ", "ٱ", "ٲ", "ٳ": out.append("ا")
-            case "ة": out.append("ه")
-            case "ؤ": out.append("و")
-            case "ئ": out.append("ي")
-            case "\u{0640}": continue
-            default:
-                if let v = ch.unicodeScalars.first?.value, (0x064B...0x065F).contains(v) || v == 0x0670 { continue }
-                out.append(ch)
+        var out = String.UnicodeScalarView()
+        var gap = false
+        for u in s.unicodeScalars {
+            var v = u.value
+            switch v {
+            case 0x06CC, 0x06CD, 0x06D0, 0x0649, 0x0626: v = 0x064A
+            case 0x06A9, 0x06AA: v = 0x0643
+            case 0x06BE, 0x06C1, 0xFEE9, 0x0629: v = 0x0647
+            case 0x0622, 0x0623, 0x0625, 0x0671, 0x0672, 0x0673: v = 0x0627
+            case 0x0624: v = 0x0648
+            case 0x064B...0x065F, 0x0670, 0x0640: continue
+            case 0x0660...0x0669: v = v - 0x0660 + 0x30
+            case 0x06F0...0x06F9: v = v - 0x06F0 + 0x30
+            default: break
             }
+            guard let c = Unicode.Scalar(v) else { continue }
+            if c.properties.isWhitespace { gap = !out.isEmpty; continue }
+            if gap { out.append(" "); gap = false }
+            out.append(c)
         }
-        return out.trimmingCharacters(in: .whitespaces)
+        return String(out).lowercased()
     }
 
     static func same(_ a: String, _ b: String) -> Bool { normalize(a) == normalize(b) }
@@ -152,7 +157,7 @@ struct MembersView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(p.bg.ignoresSafeArea())
+        .background(PageBg())
         .refreshable { await repo.refreshMembers() }
         .task { await repo.refreshMembersIfStale() }
     }

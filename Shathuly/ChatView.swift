@@ -389,7 +389,7 @@ struct ChatView: View {
             }
             composer
         }
-        .background(p.bg.ignoresSafeArea())
+        .background(PageBg())
         .task {
             await model.load()
             model.markRead()
