@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// بياناتٌ صوريّةٌ للتصوير على المحاكي — تُفتح بوسيطِ تشغيلٍ لا يصل إليه المستخدم
 /// (`-demo` ومعه `-screen home|awrad`)، فلا دخولَ ولا شبكة. وبها تُلتقط صورُ
@@ -10,6 +10,17 @@ enum Demo {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-screen"), i + 1 < a.count { return a[i + 1] }
         return "home"
+    }
+
+    /// صورةٌ مرسومةٌ لشاشة القصّ.
+    static func picture() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1300)).image { c in
+            UIColor(red: 0.55, green: 0.72, blue: 0.64, alpha: 1).setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 900, height: 1300))
+            UIColor(red: 0.18, green: 0.4, blue: 0.3, alpha: 1).setFill()
+            c.cgContext.fillEllipse(in: CGRect(x: 270, y: 380, width: 360, height: 400))
+            c.cgContext.fillEllipse(in: CGRect(x: 100, y: 830, width: 700, height: 700))
+        }
     }
 
     static let tz = "Europe/Istanbul"
@@ -157,11 +168,23 @@ extension Demo {
         ]
         var items: [JSON] = []
         for (i, r) in rows.enumerated() {
-            var it: JSON = ["id": "l\(i)", "title": r.0, "author": r.1, "category": r.2, "kind": r.3, "hits": 40 - i * 3, "size_bytes": 2_400_000 - i * 100_000]
+            var it: JSON = ["id": r.4 == 2 ? suraId : "l\(i)", "title": r.0, "author": r.1, "category": r.2, "kind": r.3, "hits": 40 - i * 3, "size_bytes": 2_400_000 - i * 100_000]
             if r.4 > 0 { it["quran_sura"] = r.4 }
             if i == 0 { it["progress_page"] = 37; it["progress_at"] = Clock.stamp(Date().addingTimeInterval(-3600)); it["favorite"] = true }
             items.append(it)
         }
+        /* للتصميم الجديد: مادّةٌ بصيغتين، وسلسلةٌ بحلقاتها، ومقطع */
+        func add(_ id: String, _ title: String, _ by: String, _ cat: String, _ kind: String, _ days: Double, _ more: JSON = [:]) {
+            var it: JSON = ["id": id, "title": title, "author": by, "category": cat, "kind": kind, "hits": 12, "file_url": "/api/uploads/x",
+                            "created_at": Clock.stamp(Date().addingTimeInterval(-86400 * days))]
+            for (k, v) in more { it[k] = v }
+            items.append(it)
+        }
+        add(audioId, "وردُ التجربة", "الملتقى", "الأوراد والأذكار", "audio", 2, ["duration_seconds": 562, "text_id": "w1", "has_text": true,
+            "progress_seconds": 143, "progress_pct": 0.25, "progress_at": Clock.stamp(Date().addingTimeInterval(-1800))])
+        add("w1", "وردُ التجربة", "الملتقى", "الأوراد والأذكار", "text", 3, ["size_bytes": 5200])
+        for n in 0..<4 { add("s\(n)", "مجلس الحِكَم", "الشيخ", "دروس", "audio", Double(1 + n * 7), ["duration_seconds": 3100 + n * 240, "broadcast": true]) }
+        add("v1", "أمسيةٌ في المديح", "فرقة الملتقى", "إنشاد", "link", 5, ["link_url": "https://www.youtube.com/watch?v=aaaaaaaaaaa", "duration_seconds": 754])
         return ["categories": ["التصوّف", "الأوراد", "الدروس", "القرآن الكريم"], "items": items]
     }
 }
@@ -178,6 +201,9 @@ extension Demo {
         for (i, r) in rows.enumerated() {
             var c: JSON = ["id": "c\(i)", "type": r.0, "title": r.1, "other_name": r.2, "last_message": r.3, "unread": r.4]
             c["other_online"] = r.5
+            if i == 0 { c["pinned"] = true }
+            if i == 2 { c["muted"] = true }
+            if i == 3 { c["last_mine"] = true; c["last_status"] = "read" }
             c["last_at"] = Clock.stamp(Date().addingTimeInterval(TimeInterval(-600 * (i * i + 1))))
             list.append(c)
         }
@@ -227,7 +253,26 @@ extension Demo {
 
 extension Demo {
     static let bookId = "00000000-0000-4000-8000-000000000002"
+    static func nafahat() -> JSON {
+        ["today": ["id": "n1", "kind": "hikma", "body": "نصٌّ للتجربة يظهر في مكان النفحة", "source": "المصدر"]]
+    }
+
+    static let audioId = "00000000-0000-4000-8000-000000000004"
+
+    /// تسجيلٌ مع نصّه وتوقيتِ كلماته (كلامٌ للتجربة لا وردٌ حقيقيّ) — للتصوير.
+    static func audio() -> JSON {
+        let body = "نصٌّ للتجربة\n\n" + Array(repeating: "هذا كلامٌ يُكتب هنا للتجربة وحدَها، تتلوّن فيه الكلمةُ التي يبلغها التسجيل، ويتحرّك معها النصُّ سطراً سطراً حتّى يبلغ آخرَه.", count: 9).joined(separator: "\n\n")
+        let count = body.split(whereSeparator: \.isWhitespace).count
+        let step = 560.0 / Double(count)
+        let rows = (0..<count).map { [Double($0) * step, Double($0 + 1) * step, Double($0)] }
+        let words = (try? JSONSerialization.data(withJSONObject: ["n": count, "rows": rows])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        return ["id": audioId, "title": "وردُ التجربة", "author": "الملتقى", "category": "الأوراد والأذكار", "kind": "audio",
+                "file_url": "/api/uploads/x", "hits": 31, "text_id": "w1", "text_title": "وردُ التجربة", "text_body": body,
+                "follow_words": words, "duration_seconds": 562, "progress_seconds": 143, "description": "نبذةٌ قصيرةٌ عن التسجيل."]
+    }
+
     static let threadId = "00000000-0000-4000-8000-000000000003"
+    static let suraId = "00000000-0000-4000-8000-000000000005"
 
     /// مادّةُ نصٍّ صوريّة — للتصوير.
     static func book() -> JSON {
@@ -261,9 +306,17 @@ extension Demo {
                 m["reply_sender_id"] = "me"
                 m["reply_content"] = "بارك الله فيكم، هل يُقرأ فيه من الحكم العطائيّة؟"
             }
+            if r.0 == "m1" { m["reactions"] = [["e": "🌹", "u": "u1"], ["e": "🌹", "u": "me"], ["e": "👍", "u": "u3"]] }
+            if r.0 == "m5" { m["forwarded"] = true }
             msgs.append(m)
         }
+        msgs.append(["id": "m6", "sender_id": "u2", "content": "", "created_at": "2026-12-16T15:20:00.000Z", "kind": "voice",
+                     "audio_url": "/api/uploads/demo.m4a", "audio_ms": 47000])
+        msgs.append(["id": "m7", "sender_id": "u2", "content": "", "created_at": "2026-12-16T15:21:00.000Z", "kind": "file",
+                     "file_url": "/api/uploads/demo.pdf", "file_name": "برنامج المجلس.pdf", "file_size": 482_000])
+        msgs.append(["id": "m8", "sender_id": "me", "content": "وصل، بارك الله فيكم @يوسف الشامي", "created_at": "2026-12-16T15:30:00.000Z", "kind": "text"])
         return [
+            "my_read_at": "2026-12-16T15:19:00.000Z",
             "conversation": ["id": threadId, "type": "room", "title": "الساحة العامة"],
             "members": people, "messages": msgs, "can_pin": false,
         ]

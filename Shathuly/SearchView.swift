@@ -62,7 +62,7 @@ struct SearchView: View {
     private func group(_ title: String, _ kind: String) -> some View {
         let list = hits.filter { $0.kind == kind }
         if !list.isEmpty {
-            Text("\(title) (\(list.count))")
+            Text("\u{200F}\(title) (\(list.count))")
                 .font(.app(size: 13, weight: .bold)).foregroundColor(p.b600)
                 .padding(.top, 4)
             ForEach(list, id: \.key) { h in

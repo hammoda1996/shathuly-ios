@@ -64,6 +64,7 @@ struct ProfileView: View {
     @State private var google = false
     @State private var googleClient = ""
     @State private var blocked: [BlockedRow] = []
+    @State private var cropping: Croppable?
 
     @State private var showEmail = false
     @State private var newEmail = ""
@@ -123,9 +124,12 @@ struct ProfileView: View {
             }
         }
         .task { await load() }
+        .sheet(item: $cropping) { c in
+            AvatarCrop(image: c.image) { jpeg in Task { await uploadAvatar(jpeg) } }.environment(\.palette, p)
+        }
         .onChange(of: avatarPick) { item in
             guard let item else { return }
-            Task { await uploadAvatar(item) }
+            Task { await pickAvatar(item) }
         }
         .onChange(of: ijazaPick) { item in
             guard let item else { return }
@@ -291,7 +295,7 @@ struct ProfileView: View {
             Panel(title: "الأعضاء المحظورون", note: "لا ترى رسائلهم في الغرف، ولا يراسلونك ولا تراسلهم.") {
                 ForEach(blocked) { b in
                     HStack(spacing: 10) {
-                        Avatar(url: b.avatar, size: 32)
+                        Face(name: b.name, url: b.avatar, size: 32)
                         Text(b.name).font(.app(size: 14, weight: .semibold)).foregroundColor(p.b800).lineLimit(1)
                         Spacer()
                         PillButton(label: "إلغاء الحظر") { Task { await unblock(b.id) } }
@@ -772,20 +776,24 @@ struct ProfileView: View {
         }
     }
 
-    private func uploadAvatar(_ item: PhotosPickerItem) async {
-        busy = "avatar"
+    /// تُقرأ الصورةُ وتُصغَّر، ثمّ يضبطها صاحبُها في الدائرة قبل رفعها.
+    private func pickAvatar(_ item: PhotosPickerItem) async {
         note = ""
-        defer {
-            busy = ""
-            avatarPick = nil
-        }
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let img = UIImage(data: data), let jpeg = Pic.square(img)
+        defer { avatarPick = nil }
+        guard let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data),
+              let small = Pic.shrink(img, side: 1600).flatMap(UIImage.init(data:))
         else {
             note = "تعذّر قراءة الصورة"
             noteOk = false
             return
         }
+        cropping = Croppable(image: small)
+    }
+
+    private func uploadAvatar(_ jpeg: Data) async {
+        busy = "avatar"
+        note = ""
+        defer { busy = "" }
         do {
             let o = try await Net.upload("/api/me/avatar", data: jpeg, filename: "avatar.jpg", mime: "image/jpeg")
             user["avatar_url"] = o.str("avatar_url")

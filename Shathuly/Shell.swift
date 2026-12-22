@@ -21,6 +21,8 @@ final class Shell: NSObject, ObservableObject {
     @Published private(set) var webOnly: String?
     /// صفحةٌ ملأت الشاشة (قارئ الكتب) — فيُخفى الشريط.
     @Published private(set) var immersive = false
+    /// صفحةُ الاستماع: بلا الشريط الأعلى ولا المشغّل المصغّر (لها رأسُها ومشغّلُها).
+    @Published var bare = false
     /// وضعُ الموقع الليليّ — ليوافقه لونُ الشريط.
     @Published private(set) var dark = false
     /// للمشرف بابُ «التحكم» الذهبيّ.
@@ -86,11 +88,18 @@ final class Shell: NSObject, ObservableObject {
             case "prayer": path = "/prayer"
             case "library": path = "/library"
             case "chat": path = "/chat"
+            case "chat-rooms": path = "/chat"; query = ["tab": "rooms"]
             case "member": path = "/members/" + Demo.memberId
             case "notify": path = "/notifications"
             case "rules": path = "/rules"
             case "profile": path = "/profile"
             case "book": path = "/library/" + Demo.bookId
+            case "quran": path = "/library"; query = ["quran": "1"]
+            case "sura": path = "/library/" + Demo.suraId; query = ["from": "khatma"]
+            case "sura-top": path = "/library/" + Demo.suraId; Keep.put("quran_script", "amiri")
+            case "sura-hafs": path = "/library/" + Demo.suraId; Keep.put("quran_script", "hafs")
+            case "sura-ayah": path = "/library/" + Demo.suraId; query = ["from": "quran", "ayah": "255"]
+            case "audio", "reading": path = "/library/" + Demo.audioId
             case "thread": path = "/chat/" + Demo.threadId
             case "live": path = "/live"
             default: path = "/tasks"
@@ -112,26 +121,39 @@ final class Shell: NSObject, ObservableObject {
 
     /// ضغطةٌ على بابٍ في الشريط.
     func open(_ tab: Tab) {
+        if tab.path == "/library" { libraryHome &+= 1 }
         go(tab.path)
     }
 
+    /// لمسةٌ على «المكتبة» في الشريط — تُرجعها إلى رئيستها من أيّ صفحةٍ فيها (رفٍّ أو سلسلةٍ أو قرآن).
+    @Published private(set) var libraryHome = 0
+
+    /// ما قرأته شاشةٌ من `query` فلا تعود إليه إذا أُعيد رسمُها (كالرجوع من مادّةٍ إلى المكتبة).
+    func clearQuery() { if !query.isEmpty { query = [:] } }
+
     /// فتحُ صفحةٍ من الموقع — بموجّهه إن كان جاهزاً، وإلّا بتحميلها.
-    func go(_ target: String) {
+    func go(_ target: String) { go(target, web: false) }
+
+    private func go(_ target: String, web: Bool) {
         var bare = target
         if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
         if webOnly != nil && webOnly != bare { webOnly = nil }
         var q: [String: String] = [:]
         if let comps = URLComponents(string: Site.origin + target) {
             for item in comps.queryItems ?? [] { q[item.name] = item.value ?? "" }
+            /* «#m-…» مجلسٌ بعينه — يُذهب إليه في صفحة مدينته */
+            if let f = comps.fragment, f.hasPrefix("m-") { q["m"] = String(f.dropFirst(2)) }
         }
         query = q
         path = bare
-        let safe = target.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "")
+        /* مادّةٌ لها شاشتُها الأصليّة: الصفحةُ وراءها بلا وسائط — فلا يُقدّم قارئُ الموقع «ختمتي» معها */
+        let page = !web && Native.idAfter("/library/", in: bare) != nil ? bare : target
+        let safe = page.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "")
         let js = "(function(){if(window.__appNav){window.__appNav('\(safe)');return true}return false})()"
         webView.evaluateJavaScript(js) { [weak self] result, _ in
             guard let self else { return }
             if (result as? Bool) != true {
-                self.load(target)
+                self.load(page)
             }
         }
     }
@@ -140,8 +162,14 @@ final class Shell: NSObject, ObservableObject {
     func goWeb(_ target: String) {
         var bare = target
         if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
-        go(target)
+        go(target, web: true)
         webOnly = bare
+    }
+
+    /// مادّةٌ مكانَ مادّة (صيغةٌ أخرى، أو الحلقةُ التالية) — فالرجوعُ منها إلى حيث جاء لا إلى التي قبلها.
+    func replace(_ target: String) {
+        query["ayah"] = nil
+        path = target
     }
 
     /// رجوعٌ من صفحةٍ فرعيّة — بتاريخ الموقع (فالانتقالُ إليها كان بموجّهه)،
@@ -171,6 +199,7 @@ final class Shell: NSObject, ObservableObject {
     func toggleDark() {
         dark.toggle()
         let next = dark ? "dark" : "light"
+        Shelf.defaults.set(next, forKey: Shelf.themeKey)
         let js = "(function(){var d=\(dark ? "true" : "false");document.documentElement.classList.toggle('dark',d);try{localStorage.setItem('theme','\(next)')}catch(e){}})()"
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
@@ -292,7 +321,7 @@ final class Shell: NSObject, ObservableObject {
         immersive: function (on) { post('immersive', !!on); },
         grab: function (on) {},
         theme: function (t) { post('theme', String(t || '')); },
-        themeChoice: function (t) {},
+        themeChoice: function (t) { post('themeChoice', String(t || '')); },
         google: function () { post('google', ''); },
         apple: function () { post('apple', ''); }
       };
@@ -318,6 +347,8 @@ extension Shell: WKScriptMessageHandler {
             if fn == "google" { SignIn.shared.google() } else { SignIn.shared.apple() }
         case "theme":
             dark = (body["arg"] as? String) == "dark"
+        case "themeChoice":
+            Shelf.defaults.set(body["arg"] as? String ?? "", forKey: Shelf.themeKey)
         default:
             break
         }

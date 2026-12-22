@@ -46,8 +46,9 @@ jobs:
           set -o pipefail
           xcodebuild -project Shathuly.xcodeproj -scheme Shathuly -configuration Debug \
             -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*Shathuly/|BUILD (SUCCEEDED|FAILED)" || true
-          test -d build/Build/Products/Debug-iphonesimulator/Shathuly.app
+            -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*Shathuly/|BUILD (SUCCEEDED|FAILED)" || true
+          # المجلّدُ يُنشأ ولو أخفق البناء — فلا يُعتدّ إلّا بكلمة النجاح
+          grep -q "BUILD SUCCEEDED" build.log
 
       - name: Screenshots
         run: |
@@ -70,7 +71,7 @@ jobs:
             xcrun simctl launch "$udid" com.shathuly.app
             sleep 30
             xcrun simctl io "$udid" screenshot "shots/$label-login.png"
-            for screen in awrad home tasbih majalis members prayer library chat member notify rules profile book thread live home; do
+            for screen in $3; do
               xcrun simctl terminate "$udid" com.shathuly.app || true
               sleep 2
               # بحدٍّ من الوقت: علِق الإطلاقُ مرّةً في محاكي الآيباد ساعةً حتّى أُلغي البناء كلُّه
@@ -83,10 +84,10 @@ jobs:
             done
             xcrun simctl shutdown "$udid" || true
           }
-          shoot "^iPhone 1[5-7] Pro$" iphone
-          shoot "^iPad Pro" ipad
+          shoot "^iPhone 1[5-7] Pro$" iphone "awrad awrad-history awrad-stats home tasbih majalis members prayer library chat chat-rooms member notify rules profile book audio reading thread live quran sura sura-ayah sura-top sura-hafs crop widgets widgets-dark home"
+          shoot "^iPad Pro" ipad "awrad home majalis members library chat audio reading thread sura"
           # صورُ المتجر: آبل تطلب الآيفون ٦٫٩ بوصة (Pro Max) — بطلبٍ وحده، فهي تطيل البناء
-          if [ "${{ inputs.store }}" = "true" ]; then shoot "^iPhone 1[6-7] Pro Max$" store-iphone; fi
+          if [ "${{ inputs.store }}" = "true" ]; then shoot "^iPhone 1[6-7] Pro Max$" store-iphone "awrad home tasbih majalis library chat audio reading thread home"; fi
 
       - uses: actions/upload-artifact@v4
         if: always()

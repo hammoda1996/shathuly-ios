@@ -18,9 +18,22 @@ struct ShathulyApp: App {
                 .environmentObject(tasbih)
                 .environment(\.layoutDirection, .rightToLeft)
                 .font(.app(size: 16))
-                .onOpenURL { url in _ = SignIn.handle(url) }
+                .onOpenURL { url in
+                    /* لمسةُ أداةٍ في الشاشة الرئيسيّة تفتح بابَها */
+                    guard url.scheme == "shathuly" else { _ = SignIn.handle(url); return }
+                    guard shell.hasSession, ["/tasks", "/prayer", "/tasbih"].contains(url.path) else { return }
+                    shell.go(url.path == "/prayer" ? "/prayer" : "/tasks")
+                    if url.path == "/tasbih" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { tasbih.show() } }
+                }
+                .overlay {
+                    if Demo.on && Demo.screen.hasPrefix("widgets") {
+                        WidgetGallery(dark: Demo.screen == "widgets-dark").environmentObject(repo)
+                    }
+                    if Demo.on && Demo.screen == "crop" { AvatarCrop(image: Demo.picture()) { _ in } }
+                }
                 .onAppear {
                     tasbih.attach(repo)
+                    Audio.shared.repo = repo
                     if Demo.on && Demo.screen == "tasbih" { tasbih.show() }
                     shell.onSignedIn = { [weak repo] in
                         repo?.signedIn()
@@ -44,8 +57,12 @@ struct ShathulyApp: App {
         .onChange(of: phase) { now in
             /* عند العودة إلى التطبيق: يُحدَّث ما فيه ويُرسل ما بقي */
             if now == .active && shell.hasSession {
+                HomeWidgets.absorb(repo)
+                tasbih.reload()
                 Task { await repo.refreshAll() }
             }
+            /* وعند مغادرته تُحدَّث أدواتُ الشاشة الرئيسيّة */
+            if now == .background && shell.hasSession { HomeWidgets.export(repo) }
         }
     }
 }
@@ -138,7 +155,7 @@ struct RootView: View {
             VStack(spacing: 0) {
                 /* رأسُ الموقع فوق الشاشات الأصليّة (والمحادثةُ كذلك كالموقع) — وصفحاتُ الموقع لها
                    رأسُها؛ ويُطوى مع لوحة المفاتيح لتتّسع الكتابة */
-                if native != nil && Site.isAppPage(shell.path) && !shell.immersive && !keyboard {
+                if native != nil && Site.isAppPage(shell.path) && !Site.isChatThread(shell.path) && !shell.immersive && !shell.bare && !keyboard {
                     TopBar()
                         .environment(\.palette, Palette(dark: shell.dark))
                         .id(textKey)
@@ -190,7 +207,7 @@ struct RootView: View {
                 }
                 .environment(\.palette, Palette(dark: shell.dark))
                 /* تسجيلٌ يُسمع وصفحتُه غيرُ ظاهرة */
-                if audio.active && showBar && shell.path != audio.page {
+                if audio.active && showBar && !shell.bare && shell.path != audio.page {
                     NowPlayingBar()
                         .environment(\.palette, Palette(dark: shell.dark))
                         .id(textKey)
@@ -200,6 +217,7 @@ struct RootView: View {
                         tabs: tabs,
                         selected: Site.tabIndex(for: shell.path, tabs: tabs),
                         dark: shell.dark,
+                        unread: repo.conversations.map { $0.contains { $0.unreadMark > 0 && !$0.archived && !$0.muted } } ?? ((repo.snap?.unread ?? 0) > 0),
                         onTap: { shell.open($0) }
                     )
                     .transition(.move(edge: .bottom))
@@ -249,12 +267,12 @@ struct TabBar: View {
     let tabs: [Tab]
     let selected: Int?
     let dark: Bool
+    var unread = false
     let onTap: (Tab) -> Void
 
     private var p: Palette { Palette(dark: dark) }
 
-    /// كشريط الموقع على الهاتف (`AppShell`): أيقونةٌ ١٩ بخطٍّ ١٫٨ وتحتها اسمٌ ٩٫٥ عريض،
-    /// والمختارُ أخضرُ داكن (`brand-700`) وغيرُه أفتح (`brand-400`)، و«التحكم» ذهبيّ.
+    /// كشريط الموقع: أيقونةٌ ١٩ في كبسولةٍ تمتلئ للمختار، وتحتها اسمٌ عريض، ونقطةٌ حمراءُ لما لم يُقرأ.
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
@@ -266,35 +284,34 @@ struct TabBar: View {
                         SiteIcon(kind: tab.icon)
                             .stroke(style: StrokeStyle(lineWidth: 1.8 * 19 / 24, lineCap: .round, lineJoin: .round))
                             .frame(width: 19, height: 19)
+                            .frame(width: 40, height: 28)
+                            .background(Capsule().fill(p.barPill).opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.5))
+                            .overlay(alignment: .topTrailing) {
+                                if tab.path == "/chat", unread, !on {
+                                    Circle().fill(Color(hex: 0xDC2626)).frame(width: 8, height: 8).padding(.top, 3).padding(.trailing, 8)
+                                }
+                            }
                         Text(tab.label)
-                            .font(.app(size: 9.5, weight: .semibold))
+                            .font(.app(size: 10, weight: .bold))
                             .lineLimit(1)
-                            .truncationMode(.tail)
+                            .minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 2)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 6)
                     .contentShape(Rectangle())
-                    .foregroundColor(color(on: on, gold: tab.gold))
+                    .foregroundColor(on ? p.barOn : p.barInk)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(tab.label)
+                .accessibilityLabel(tab.label + (tab.path == "/chat" && unread ? " — رسائلُ جديدة" : ""))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .background(
-            p.surface.opacity(0.95)
-                .background(.ultraThinMaterial)
-                .ignoresSafeArea(edges: .bottom)
-        )
+        .animation(.easeOut(duration: 0.3), value: selected)
+        .background(p.bar.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
-            Rectangle().fill(p.b100).frame(height: 1)
+            Rectangle().fill(p.barLine).frame(height: 1)
         }
-    }
-
-    private func color(on: Bool, gold isGold: Bool) -> Color {
-        if isGold { return on ? p.gold600 : p.gold500.opacity(0.7) }
-        return on ? p.b700 : p.b400
     }
 }
 

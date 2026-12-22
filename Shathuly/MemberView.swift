@@ -128,18 +128,12 @@ struct MemberView: View {
     private func head(_ m: MemberProfile) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
-                ZStack(alignment: .bottomLeading) {
-                    Button {
-                        if let u = absURL(m.avatar) { shown = Shown(url: u) }
-                    } label: { Avatar(url: m.avatar, size: 72) }
-                    .accessibilityLabel("صورة \(m.name) — اضغط لتكبيرها")
-                    .buttonStyle(Pressable())
-                    if m.online {
-                        Circle().fill(Color(hex: 0x10B981))
-                            .frame(width: 14, height: 14)
-                            .overlay(Circle().stroke(p.surface, lineWidth: 2))
-                    }
-                }
+                Button {
+                    if let u = absURL(m.avatar) { shown = Shown(url: u) }
+                } label: { Face(name: m.name.isEmpty ? "عضو" : m.name, url: m.avatar, size: 68, online: m.online) }
+                .accessibilityLabel("صورة \(m.name) — اضغط لتكبيرها")
+                .buttonStyle(Pressable())
+                .disabled(m.avatar.isEmpty)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(m.name.isEmpty ? "عضو" : m.name)
@@ -314,7 +308,7 @@ struct MemberView: View {
             let o = try await Net.get("/api/app/v1/members/\(memberId)")
             if let mm = o.obj("member") { m = MemberProfile.parse(mm) }
             let t = o.str("sheikh_title")
-            if !t.isEmpty { sheikh = t }
+            if !t.isEmpty { sheikh = t; Keep.put("sheikh", t) }
             isMe = o.bool("is_me")
             canCommitment = o.bool("can_commitment")
             error = ""

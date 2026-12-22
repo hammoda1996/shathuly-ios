@@ -60,7 +60,7 @@ struct SubPage<Content: View>: View {
                 .padding(.bottom, 8)
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
-                .background(p.bg)
+                .background(Color.clear)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     content()
@@ -74,7 +74,7 @@ struct SubPage<Content: View>: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable { if let refresh { await refresh() } }
         }
-        .background(p.bg.ignoresSafeArea())
+        .background(PageBg())
     }
 }
 
@@ -393,12 +393,8 @@ struct TopBar: View {
         /* كرأس الموقع (`max-w-6xl`): يجتمع في الوسط على الشاشات العريضة كالآيباد */
         .frame(maxWidth: 1152)
         .frame(maxWidth: .infinity)
-        .background(
-            p.surface.opacity(0.92)
-                .background(.ultraThinMaterial)
-                .ignoresSafeArea(edges: .top)
-        )
-        .overlay(alignment: .bottom) { Rectangle().fill(p.b100).frame(height: 1) }
+        .background(p.bar.ignoresSafeArea(edges: .top))
+        .overlay(alignment: .bottom) { Rectangle().fill(p.barLine).frame(height: 1) }
         .confirmationDialog("الخروج من الحساب؟", isPresented: $askOut, titleVisibility: .visible) {
             Button("تسجيل الخروج", role: .destructive) { shell.signOut() }
             Button("إلغاء", role: .cancel) {}
@@ -409,9 +405,9 @@ struct TopBar: View {
         Button(action: tap) {
             Image(systemName: symbol)
                 .font(.app(size: 18))
-                .foregroundColor(on ? p.b700 : p.b400)
+                .foregroundColor(on ? p.barOn : p.barInk)
                 .frame(width: 38, height: 38)
-                .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.b50 : Color.clear))
+                .background(RoundedRectangle(cornerRadius: 12).fill(on ? p.barPill : Color.clear))
                 .tapArea(3)
         }
         .buttonStyle(Pressable())

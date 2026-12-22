@@ -93,32 +93,6 @@ enum Mushaf {
     }
 }
 
-/// فقراتُ نصٍّ بخطّ المصحف محفوظةً لكلّ نصٍّ ومقاس: صفحةُ المادّة تُعاد مرّتين في الثانية ما دام
-/// تسجيلٌ يعمل (موضعُ التشغيل)، فلو بُني النصُّ في كلّ مرّةٍ لأثقل الجهازَ في الكتب الطويلة.
-final class MushafCache {
-    private var key = ""
-    private var value: [AttributedString] = []
-
-    func paragraphs(_ text: String, id: String, size: CGFloat, quran: Bool) -> [AttributedString] {
-        let k = "\(id)|\(text.utf8.count)|\(size)|\(quran)"
-        if k == key { return value }
-        value = text.components(separatedBy: "\n\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .map { para in
-                if quran {
-                    var a = AttributedString(para)
-                    let f: Font = Font.custom(Mushaf.amiri, fixedSize: size * Typeface.scale)
-                    a.font = f
-                    return a
-                }
-                return Mushaf.text(para, size: size)
-            }
-        key = k
-        return value
-    }
-}
-
 extension Font {
     /// نصُّ الموقع (Tajawal).
     static func app(size: CGFloat, weight: Font.Weight = .regular) -> Font {
@@ -145,17 +119,43 @@ struct Palette {
     var b50: Color { c(0xF2F7F4, 0x202A25) }
     var b100: Color { c(0xDCEBE2, 0x2F3D35) }
     var b200: Color { c(0xBCD8C8, 0x405247) }
-    var b300: Color { c(0x8FBDA4, 0x88A694) }
-    var b400: Color { c(0x5F9C7C, 0xA5C3B2) }
-    var b500: Color { c(0x3F8060, 0x98CDB1) }
-    var b600: Color { c(0x2D664C, 0x7CC49E) }
-    var b700: Color { c(0x25523E, 0xBEDECC) }
-    var b800: Color { c(0x1F4233, 0xE8F3EC) }
+    /* حبرُ الكتابة أغمقُ منذ ٢٫١٤٠ — كـ`Theme.kt` و`globals.css` */
+    var b300: Color { c(0x64756C, 0x88A694) }
+    var b400: Color { c(0x4F6258, 0xA5C3B2) }
+    var b500: Color { c(0x465A50, 0x98CDB1) }
+    var b600: Color { c(0x3D5147, 0x7CC49E) }
+    var b700: Color { c(0x184A39, 0xBEDECC) }
+    var b800: Color { c(0x10392D, 0xE8F3EC) }
+    var b900: Color { c(0x13271E, 0xF4FAF6) }
     var sand50: Color { c(0xFAF7F1, 0x1C231F) }
     var sand100: Color { c(0xF2ECE0, 0x28302B) }
+    var sand200: Color { c(0xE6D9C2, 0x38423B) }
     var sand300: Color { c(0xD4BF9B, 0x968870) }
     var gold500: Color { c(0xB7935A, 0xD6B780) }
-    var gold600: Color { c(0x9C7C46, 0xE8CEA0) }
+    var gold600: Color { c(0x805D22, 0xE8CEA0) }
+    /// ألوانُ التعبئة (الأيقونات والشرائط) — تبقى زاهيةً وإن غمُق حبرُ الكتابة.
+    var fill300: Color { c(0x8FBDA4, 0x88A694) }
+    var fill600: Color { c(0x2D664C, 0x7CC49E) }
+    var fillGold: Color { c(0x9C7C46, 0xE8CEA0) }
+    var mint: Color { c(0xE3F3EB, 0x1E342B) }
+    var azure: Color { c(0xE8F2F7, 0x1B2A32) }
+    var ivory: Color { c(0xFAF9F5, 0x202521) }
+    var jade: Color { c(0x16876B, 0x40B28E) }
+    var sky: Color { c(0x0369A1, 0x7DD3FC) }
+    var sky800: Color { c(0x075985, 0x7DD3FC) }
+    var red: Color { c(0xDC2626, 0xFCA5A5) }
+    /// الشريطان: الأعلى والسفليّ.
+    var bar: Color { c(0xFAF9F4, 0x1A221E) }
+    var barInk: Color { c(0x385448, 0xA5C3B2) }
+    var barOn: Color { c(0x154D39, 0xE8F3EC) }
+    var barPill: Color { c(0xDCEDE3, 0x2F3D35) }
+    var barLine: Color { c(0xE5E8DF, 0x2F3D35) }
+    /// أخضرُ الأبواب العميق (القرآن والسلسلة) — واحدٌ في الوضعين.
+    var deep: Color { Color(hex: 0x25523E) }
+    /// حدُّ البطاقات المسطّحة.
+    var panelLine: Color { sand200.opacity(0.8) }
+    /// حبرُ نصّ القراءة.
+    var readInk: Color { c(0x152D23, 0xE8F3EC) }
     var primary: Color { c(0x2D664C, 0x2F7B59) }
     var onPrimary: Color { .white }
     var errBg: Color { c(0xFEF2F2, 0x3A2020) }
@@ -173,6 +173,24 @@ extension EnvironmentValues {
     var palette: Palette {
         get { self[PaletteKey.self] }
         set { self[PaletteKey.self] = newValue }
+    }
+}
+
+/// خلفيّةُ الصفحات كلّها كالرئيسيّة: نعناعيٌّ خفيفٌ في الأعلى يذوب في العاجيّ — كـ`PageBg.kt`.
+struct PageBg: View {
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        ZStack {
+            p.ivory
+            LinearGradient(stops: [
+                .init(color: p.mint.opacity(0.6), location: 0),
+                .init(color: p.mint.opacity(0), location: 0.5),
+                .init(color: p.sand50.opacity(0), location: 0.5),
+                .init(color: p.sand50, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .ignoresSafeArea()
     }
 }
 

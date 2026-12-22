@@ -192,6 +192,8 @@ final class Repo: ObservableObject {
     /// بعد الخروج — يُمحى ما في الجهاز.
     func clear() {
         store.wipe()
+        Khatmas.shared.forget()
+        HomeWidgets.wipe()
         snap = nil
         home = nil
         majalis = nil
@@ -218,6 +220,15 @@ final class Repo: ObservableObject {
         ))
         tick += 1
         Task { await sync() }
+    }
+
+    /// ما عُلّم في أداة الشاشة الرئيسيّة — ما لم يُعلَّم هنا بعده.
+    func absorb(_ rows: [LogRow]) {
+        for r in rows {
+            if let mine = store.logsOn(r.date)[r.awradId], mine.updatedAt >= r.updatedAt { continue }
+            store.write(r)
+        }
+        tick += 1
     }
 
     func sync() async {
@@ -372,6 +383,32 @@ final class Repo: ObservableObject {
         }
     }
 
+    /// يُعدَّل سطرُ المادّة في الجهاز في الحال (موضعُ القراءة والفتحُ…) — والخادمُ يُخبَر وحدَه.
+    func patchItem(_ id: String, _ change: (inout LibItem) -> Void) {
+        guard var lib = library, let i = lib.items.firstIndex(where: { $0.id == id }) else { return }
+        change(&lib.items[i])
+        library = lib
+    }
+
+    func patchItems(_ change: (inout LibItem) -> Void) {
+        guard var lib = library else { return }
+        for i in lib.items.indices { change(&lib.items[i]) }
+        library = lib
+    }
+
+    func dropItem(_ id: String) {
+        guard var lib = library else { return }
+        lib.items.removeAll { $0.id == id }
+        library = lib
+    }
+
+    /// فُتحت المادّة: يُعدّ الفتحُ ويُقيَّد في «السجلّ».
+    func opened(_ id: String) {
+        patchItem(id) { $0.hits += 1; $0.openedAt = Date() }
+        if Demo.on { return }
+        Task { _ = try? await Net.send("POST", "/api/library/\(id)") }
+    }
+
     // MARK: - المحادثات
 
     @Published private(set) var conversations: [Conversation]?
@@ -434,6 +471,18 @@ final class Repo: ObservableObject {
         } catch {
             let e = (error as? ApiError) ?? ApiError(code: 0, message: "لا اتّصال")
             return e.offline ? "لا اتّصال — الإضافةُ والتعديلُ يحتاجان إنترنت، وما كتبتَه باقٍ" : e.message
+        }
+    }
+
+    /// ترتيبُ «أورادي الخاصّة» بالأسهم.
+    func orderMine(_ ids: [String]) async -> String? {
+        do {
+            _ = try await Api.call("PUT", "/api/me/awrad/order", body: ["ids": ids], cookie: await Api.cookie())
+            await refresh()
+            return nil
+        } catch {
+            let e = (error as? ApiError) ?? ApiError(code: 0, message: "لا اتّصال")
+            return e.offline ? "لا اتّصال — الترتيبُ يحتاج إنترنت" : e.message
         }
     }
 

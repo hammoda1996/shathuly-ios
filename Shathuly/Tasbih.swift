@@ -55,56 +55,6 @@ struct TasbihItem: Identifiable, Hashable {
     }
 }
 
-/// حالُ «أورادي» اليوم — تُحفظ في الجهاز وتُجمع مع الموقع.
-struct TasbihDay: Codable {
-    var date: String
-    var mode: String
-    var cur: String?
-    var counts: [String: Int]
-    var done: Set<String>
-    /// لحظةُ آخر تصفيرٍ لكلّ ذكر (ملّي ثانية) — فلا يُعيد الجمعُ ما صُفّر.
-    var resets: [String: Int64]
-
-    var wird: Bool { mode == "wird" }
-    func count(_ id: String) -> Int { counts[id] ?? 0 }
-
-    static func empty(_ date: String, mode: String = "free") -> TasbihDay {
-        TasbihDay(date: date, mode: mode, cur: nil, counts: [:], done: [], resets: [:])
-    }
-
-    /// ما يُرسل إلى الموقع (`/api/me/tasbih/progress`).
-    var progress: JSON {
-        var items: JSON = [:]
-        for id in Set(counts.keys).union(done).union(resets.keys) {
-            items[id] = ["c": counts[id] ?? 0, "d": done.contains(id), "r": resets[id] ?? 0] as JSON
-        }
-        return ["day": date, "items": items]
-    }
-
-    /// يُجمع ما عُدّ في الموقع أو جهازٍ آخر — والأكثرُ يغلب، والتصفيرُ الأحدثُ يغلب.
-    mutating func merge(_ remote: JSON?) -> Bool {
-        guard let remote, remote.str("day") == date, let items = remote.obj("items") else { return false }
-        var changed = false
-        for (id, v) in items {
-            guard let m = v as? JSON else { continue }
-            let c = max(0, m.int("c"))
-            let d = m.bool("d")
-            let r = Int64((m["r"] as? NSNumber)?.int64Value ?? 0)
-            let mine = resets[id] ?? 0
-            if r > mine {
-                resets[id] = r
-                counts[id] = c > 0 ? c : nil
-                if d { done.insert(id) } else { done.remove(id) }
-                changed = true
-            } else if r == mine {
-                if c > count(id) { counts[id] = c; changed = true }
-                if d && !done.contains(id) { done.insert(id); changed = true }
-            }
-        }
-        return changed
-    }
-}
-
 // MARK: - المسبحة
 
 @MainActor
@@ -203,6 +153,15 @@ final class Tasbih: ObservableObject {
         open = true
         tapHaptic.prepare()
         sync()
+    }
+
+    /// يفتح المسبحةَ على ذكر وردٍ بعينه.
+    func launch(_ awradId: String) {
+        if let i = items.first(where: { $0.awradId == awradId }) {
+            setMode("wird")
+            choose(i)
+        }
+        show()
     }
 
     func close() {
@@ -349,11 +308,22 @@ final class Tasbih: ObservableObject {
 
     // MARK: الحفظ والجمع مع الموقع
 
-    private let key = "tasbih_v1"
-    private let dayKey = "tasbih_wird_v1"
+    private let key = Shelf.tasbihKey
+    private let dayKey = Shelf.dayKey
+
+    /// عند العودة إلى التطبيق: لعلّه عدّ في أداة الشاشة الرئيسيّة.
+    func reload() {
+        load()
+        autoPick()
+        if day.wird { sync() }
+    }
 
     private func load() {
-        let d = UserDefaults.standard
+        let d = Shelf.defaults
+        /* كانت في خزانة التطبيق وحده قبل أدوات الشاشة الرئيسيّة — فتُنقل مرّة */
+        for k in [key, dayKey] where d.object(forKey: k) == nil {
+            if let old = UserDefaults.standard.object(forKey: k) { d.set(old, forKey: k) }
+        }
         if let p = d.string(forKey: key)?.split(separator: "|").map(String.init) {
             count = max(0, Int(p.first ?? "") ?? 0)
             if p.count > 1, let t = Int(p[1]), (0...TasbihItem.maxTarget).contains(t) { target = t }
@@ -367,7 +337,7 @@ final class Tasbih: ObservableObject {
     }
 
     private func save() {
-        let d = UserDefaults.standard
+        let d = Shelf.defaults
         d.set("\(count)|\(target)|\(custom)", forKey: key)
         if let data = try? JSONEncoder().encode(day) { d.set(data, forKey: dayKey) }
     }
@@ -719,7 +689,7 @@ struct TasbihScreen: View {
                 Text("لم يحضر وقتُ وردٍ بعد")
                     .font(.app(size: 18, weight: .bold)).foregroundColor(p.b700)
                 if let up = tasbih.upcoming {
-                    Text("\(tasbih.nextLine(up)) — \(up.atLabel)")
+                    Text("\u{200F}\(tasbih.nextLine(up)) — \(up.atLabel)")
                         .font(.app(size: 14)).foregroundColor(p.b500)
                 }
                 Text("ويمكنك اختيارُ أيّ وردٍ من الأعلى")
