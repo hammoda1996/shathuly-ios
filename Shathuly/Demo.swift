@@ -4,7 +4,12 @@ import UIKit
 /// (`-demo` ومعه `-screen home|awrad`)، فلا دخولَ ولا شبكة. وبها تُلتقط صورُ
 /// المتجر وصورُ الفحص في البناء الآليّ.
 enum Demo {
+    /// للتصوير على أجهزة البناء وحدها — ولا يدخل نسخةَ المتجر ولا نسخةَ التجربة.
+    #if DEBUG
     static var on: Bool { ProcessInfo.processInfo.arguments.contains("-demo") }
+    #else
+    static let on = false
+    #endif
 
     static var screen: String {
         let a = ProcessInfo.processInfo.arguments
