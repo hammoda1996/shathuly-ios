@@ -192,6 +192,8 @@ final class Repo: ObservableObject {
     /// بعد الخروج — يُمحى ما في الجهاز.
     func clear() {
         store.wipe()
+        Khatmas.shared.forget()
+        HomeWidgets.wipe()
         snap = nil
         home = nil
         majalis = nil
@@ -218,6 +220,15 @@ final class Repo: ObservableObject {
         ))
         tick += 1
         Task { await sync() }
+    }
+
+    /// ما عُلّم في أداة الشاشة الرئيسيّة — ما لم يُعلَّم هنا بعده.
+    func absorb(_ rows: [LogRow]) {
+        for r in rows {
+            if let mine = store.logsOn(r.date)[r.awradId], mine.updatedAt >= r.updatedAt { continue }
+            store.write(r)
+        }
+        tick += 1
     }
 
     func sync() async {

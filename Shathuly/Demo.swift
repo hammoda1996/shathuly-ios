@@ -157,7 +157,7 @@ extension Demo {
         ]
         var items: [JSON] = []
         for (i, r) in rows.enumerated() {
-            var it: JSON = ["id": "l\(i)", "title": r.0, "author": r.1, "category": r.2, "kind": r.3, "hits": 40 - i * 3, "size_bytes": 2_400_000 - i * 100_000]
+            var it: JSON = ["id": r.4 == 2 ? suraId : "l\(i)", "title": r.0, "author": r.1, "category": r.2, "kind": r.3, "hits": 40 - i * 3, "size_bytes": 2_400_000 - i * 100_000]
             if r.4 > 0 { it["quran_sura"] = r.4 }
             if i == 0 { it["progress_page"] = 37; it["progress_at"] = Clock.stamp(Date().addingTimeInterval(-3600)); it["favorite"] = true }
             items.append(it)
@@ -261,6 +261,7 @@ extension Demo {
     }
 
     static let threadId = "00000000-0000-4000-8000-000000000003"
+    static let suraId = "00000000-0000-4000-8000-000000000005"
 
     /// مادّةُ نصٍّ صوريّة — للتصوير.
     static func book() -> JSON {

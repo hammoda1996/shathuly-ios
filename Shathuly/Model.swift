@@ -1,37 +1,5 @@
 import Foundation
 
-/// قراءةُ الأجوبة بتساهل: مفتاحٌ غائبٌ أو `null` يُقرأ فراغاً أو صفراً، ولا يُخفق
-/// شيء — فالخادمُ يزيد مفاتيحَ بعد النشر، والنسخُ القديمةُ تبقى تعمل.
-typealias JSON = [String: Any]
-
-extension Dictionary where Key == String, Value == Any {
-    func str(_ k: String) -> String {
-        if let s = self[k] as? String { return s == "null" ? "" : s }
-        if let n = self[k] as? NSNumber { return n.stringValue }
-        return ""
-    }
-
-    func int(_ k: String, _ fallback: Int = 0) -> Int {
-        if let n = self[k] as? NSNumber { return n.intValue }
-        if let s = self[k] as? String, let i = Int(s) { return i }
-        return fallback
-    }
-
-    func bool(_ k: String, _ fallback: Bool = false) -> Bool {
-        if let b = self[k] as? Bool { return b }
-        if let n = self[k] as? NSNumber { return n.boolValue }
-        return fallback
-    }
-
-    func obj(_ k: String) -> JSON? { self[k] as? JSON }
-
-    func arr(_ k: String) -> [JSON] {
-        (self[k] as? [Any])?.compactMap { $0 as? JSON } ?? []
-    }
-
-    func isNull(_ k: String) -> Bool { self[k] == nil || self[k] is NSNull }
-}
-
 // MARK: - الأوراد
 
 struct Ref: Identifiable, Hashable {
@@ -125,26 +93,6 @@ struct Wird: Identifiable, Hashable {
             atTime: w.isNull("at_time") ? "" : w.str("at_time"),
             remind: w.bool("remind")
         )
-    }
-}
-
-/// تعليمُ وردٍ في يوم — يُكتب في الجهاز أوّلاً ثمّ يُرسل.
-struct LogRow: Codable, Hashable {
-    let awradId: String
-    let date: String
-    let done: Bool
-    let count: Int
-    let updatedAt: String
-    var dirty: Bool = false
-
-    var key: String { "\(date)|\(awradId)" }
-
-    static func parseList(_ items: [JSON]) -> [LogRow] {
-        items.compactMap { l in
-            let id = l.str("awrad_id"), day = l.str("log_date"), at = l.str("updated_at")
-            if id.isEmpty || day.isEmpty || at.isEmpty { return nil }
-            return LogRow(awradId: id, date: day, done: l.bool("done"), count: l.int("count_done"), updatedAt: at)
-        }
     }
 }
 

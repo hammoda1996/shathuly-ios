@@ -23,7 +23,12 @@ targets:
     platform: iOS
     sources:
       - Shathuly
+      - Shared
+      # نصُّ المصحف مجلّداً كما هو (تُقرأ السورةُ باسم ملفّها)
+      - path: Quran
+        type: folder
     dependencies:
+      - target: Widgets
       - package: Firebase
         product: FirebaseMessaging
       - package: GoogleSignIn
@@ -44,3 +49,30 @@ targets:
         GOOGLE_IOS_CLIENT_ID: "601920631306-evqri05eqmchldv78naqoqdg2st8u69o.apps.googleusercontent.com"
         GOOGLE_REVERSED_CLIENT_ID: "com.googleusercontent.apps.601920631306-evqri05eqmchldv78naqoqdg2st8u69o"
         ENABLE_PREVIEWS: YES
+  # أدواتُ الشاشة الرئيسيّة: الأوراد والصلاة والمسبحة
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared
+      - path: Shathuly/Fonts/Tajawal-Regular.ttf
+        buildPhase: resources
+      - path: Shathuly/Fonts/Tajawal-Medium.ttf
+        buildPhase: resources
+      - path: Shathuly/Fonts/Tajawal-Bold.ttf
+        buildPhase: resources
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shathuly.app.widgets
+        PRODUCT_NAME: ShathulyWidgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Widgets/Widgets.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES

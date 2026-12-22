@@ -18,7 +18,18 @@ struct ShathulyApp: App {
                 .environmentObject(tasbih)
                 .environment(\.layoutDirection, .rightToLeft)
                 .font(.app(size: 16))
-                .onOpenURL { url in _ = SignIn.handle(url) }
+                .onOpenURL { url in
+                    /* لمسةُ أداةٍ في الشاشة الرئيسيّة تفتح بابَها */
+                    guard url.scheme == "shathuly" else { _ = SignIn.handle(url); return }
+                    guard shell.hasSession, ["/tasks", "/prayer", "/tasbih"].contains(url.path) else { return }
+                    shell.go(url.path == "/prayer" ? "/prayer" : "/tasks")
+                    if url.path == "/tasbih" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { tasbih.show() } }
+                }
+                .overlay {
+                    if Demo.on && Demo.screen.hasPrefix("widgets") {
+                        WidgetGallery(dark: Demo.screen == "widgets-dark").environmentObject(repo)
+                    }
+                }
                 .onAppear {
                     tasbih.attach(repo)
                     Audio.shared.repo = repo
@@ -45,8 +56,12 @@ struct ShathulyApp: App {
         .onChange(of: phase) { now in
             /* عند العودة إلى التطبيق: يُحدَّث ما فيه ويُرسل ما بقي */
             if now == .active && shell.hasSession {
+                HomeWidgets.absorb(repo)
+                tasbih.reload()
                 Task { await repo.refreshAll() }
             }
+            /* وعند مغادرته تُحدَّث أدواتُ الشاشة الرئيسيّة */
+            if now == .background && shell.hasSession { HomeWidgets.export(repo) }
         }
     }
 }

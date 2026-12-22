@@ -32,6 +32,8 @@ struct BookItem {
     var duration: Int = 0
     var thumb: String = ""
     var pct: Double = 0
+    /// السورةُ برسم مصحف المدينة.
+    var hafs: String = ""
 
     /// سطرُ المكتبة لمادّةٍ لم تصل القائمةُ بها بعد.
     var row: LibItem {
@@ -57,7 +59,8 @@ struct BookItem {
             followMarks: o.isNull("follow_marks") ? "" : o.str("follow_marks"),
             followWords: o.isNull("follow_words") ? "" : o.str("follow_words"),
             duration: o.int("duration_seconds"), thumb: o.str("thumb_url"),
-            pct: (o["progress_pct"] as? NSNumber)?.doubleValue ?? 0
+            pct: (o["progress_pct"] as? NSNumber)?.doubleValue ?? 0,
+            hafs: o.isNull("body_hafs") ? "" : o.str("body_hafs")
         )
     }
 }
@@ -181,8 +184,6 @@ struct BookView: View {
     @State private var page = 0
     @State private var pages = 0
     @State private var full = false
-    @State private var textSize = ReaderPref.size
-    @State private var articleCache = MushafCache()
     @State private var savedPage = 0
     @State private var formats: [LibItem] = []
     @State private var series: LibEntry?
@@ -220,7 +221,11 @@ struct BookView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let item, item.id == itemId, item.kind == "audio", !item.fileUrl.isEmpty, let row {
+        if let row, row.quranSura > 0 {
+            SuraPage(item: row, body0: item?.id == itemId ? item?.body ?? "" : "", hafs0: item?.id == itemId ? item?.hafs ?? "" : "",
+                     from: shell.query["from"] ?? "", ayah: Int(shell.query["ayah"] ?? "") ?? 0)
+                .id(itemId)
+        } else if let item, item.id == itemId, item.kind == "audio", !item.fileUrl.isEmpty, let row {
             AudioPage(item: row, text: item.textBody, textTitle: item.textTitle, textId: item.textId, marks: marks,
                       formats: formats, series: series, first: first)
                 .id(itemId)
@@ -323,12 +328,8 @@ struct BookView: View {
                     }
                     .buttonStyle(Pressable())
                     Spacer(minLength: 0)
-                    if item?.kind == "text" { SizeButtons(size: $textSize) }
                 }
-                if let item, item.id == itemId, item.kind == "text" {
-                    sura(item)
-                    suraNav(item)
-                } else if let row, row.kind == "link" {
+                if let row, row.kind == "link" {
                     VideoPage(item: row, formats: formats).id(itemId)
                 } else {
                     waiting
@@ -364,41 +365,6 @@ struct BookView: View {
         }
     }
 
-    private func sura(_ item: BookItem) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(item.title)
-                .font(.display(size: textSize * 1.45, weight: .bold)).foregroundColor(p.b800)
-                .fixedSize(horizontal: false, vertical: true)
-            LinearGradient(colors: [.clear, p.b200, .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(height: 1)
-                .padding(.top, 16).padding(.bottom, 28)
-            let paras = articleCache.paragraphs(item.body, id: item.id, size: textSize, quran: item.quranSura > 0)
-            ForEach(Array(paras.enumerated()), id: \.offset) { _, para in
-                Text(para)
-                    .foregroundColor(p.b800)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 16)
-            }
-            Text("❊").font(.app(size: textSize * 0.8)).foregroundColor(p.b300)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 24)
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func suraNav(_ item: BookItem) -> some View {
-        HStack(spacing: 8) {
-            if !item.prevId.isEmpty {
-                WideButton(label: "› " + item.prevTitle, secondary: true) { shell.replace("/library/\(item.prevId)") }
-            }
-            if !item.nextId.isEmpty {
-                WideButton(label: item.nextTitle + " ‹", secondary: true) { shell.replace("/library/\(item.nextId)") }
-            }
-        }
-    }
-
     // MARK: الأفعال
 
     private func relate() {
@@ -407,8 +373,8 @@ struct BookView: View {
         series = Lib.series(of: itemId, in: all)
     }
 
-    /// صفحةُ الاستماع بلا الشريط الأعلى ولا المشغّل المصغّر.
-    private func plain() { shell.bare = item?.kind == "audio" }
+    /// صفحةُ الاستماع والسورةُ بلا الشريط الأعلى ولا المشغّل المصغّر.
+    private func plain() { shell.bare = item?.kind == "audio" || (row?.quranSura ?? 0) > 0 }
 
     /// انتقل المشغّلُ إلى الحلقة التالية وهذه صفحتُه — فتنتقل معه.
     private func follow(_ now: String) {

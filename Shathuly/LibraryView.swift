@@ -92,7 +92,7 @@ struct LibraryView: View {
     @ObservedObject private var saved = Saved.shared
     @State private var stack: [LibPage] = LibraryView.remembered
     @State private var states: [String: LibSearch] = LibraryView.kept
-    @State private var khatma: Khatma?
+    @ObservedObject private var khatmas = Khatmas.shared
     @State private var cols: [LibCollection]?
     @State private var marks: [LibBookmark]?
     @State private var removing: LibItem?
@@ -110,7 +110,7 @@ struct LibraryView: View {
     static var remembered: [LibPage] = [.main]
     static var kept: [String: LibSearch] = [:]
 
-    struct Khatma { let sura: Int; let progress: Double; let completed: Int }
+    private var khatma: Khatma? { khatmas.khatma }
     struct Ask { let title: String; let run: (String) -> Void }
     struct Confirm { let title: String; let yes: String; let run: () -> Void }
 
@@ -139,9 +139,9 @@ struct LibraryView: View {
         .id(pageKey)
         .scrollDismissesKeyboard(.interactively)
         .background(PageBg())
-        .refreshable { await repo.refreshLibrary(); await loadKhatma(); await loadCols() }
+        .refreshable { await repo.refreshLibrary(); await khatmas.refresh(); await loadCols() }
         .task { await repo.refreshLibraryIfStale() }
-        .task { await loadKhatma() }
+        .task { await khatmas.refreshIfStale() }
         .task { await loadCols() }
         .onAppear { entries = Lib.entries(items); applyQuery() }
         .onChange(of: items) { now in entries = Lib.entries(now) }
@@ -214,12 +214,6 @@ struct LibraryView: View {
     }
 
     // MARK: الجلبُ والحفظ
-
-    private func loadKhatma() async {
-        if Demo.on { khatma = Khatma(sura: 2, progress: 0.04, completed: 1); return }
-        guard let o = try? await Net.get("/api/me/khatma"), let k = o.obj("khatma") else { return }
-        khatma = Khatma(sura: k.int("sura"), progress: (k["progress"] as? NSNumber)?.doubleValue ?? 0, completed: k.int("completed"))
-    }
 
     private func loadCols() async {
         if Demo.on { cols = []; return }
@@ -755,18 +749,20 @@ struct LibraryView: View {
             suraRow(s, "ختمتي" + (n > 0 ? " · أتممتَ \(khatmaCount(n)) قبلها" : ""), khatma == nil ? "ابدأ ختمةً من سورة الفاتحة" : s.title,
                     badge: p.primary, ink: p.onPrimary, bg: p.b50.opacity(0.6), line: p.b200,
                     pct: khatma.map { "\(arNum(Int(($0.progress * 100).rounded())))٪" } ?? "", bar: khatma?.progress) {
-                shell.goWeb("/library/\(s.id)?from=khatma")
+                shell.go("/library/\(s.id)?from=khatma")
             }
         }
-        if let last = all.filter({ $0.progressAt != nil }).max(by: { ($0.progressAt ?? .distantPast) < ($1.progressAt ?? .distantPast) }) {
+        if let last = all.first(where: { $0.id == Keep.get("quran_last") }) {
+            let done = Int((Keep.num("read_pos_" + last.id) * 100).rounded())
             suraRow(last, "تابعِ القراءة · آخرُ سورةٍ فتحتها", last.title, badge: p.gold500.opacity(0.15), ink: p.b700,
-                    bg: p.gold500.opacity(0.05), line: p.gold500.opacity(0.4), pct: "", bar: nil) { open(last) }
+                    bg: p.gold500.opacity(0.05), line: p.gold500.opacity(0.4), pct: done > 0 ? "وصلتَ \(arNum(done))٪" : "", bar: nil) { openSura(last) }
         }
         Hr().padding(.top, 4)
         suraGrid(all, small: false).padding(.horizontal, 12).padding(.top, 4)
     }
 
-    /// «ختمتي» تُقرأ بقارئ الموقع (`?from=khatma`) فهو الذي يُقدّم الختمةَ بالقراءة ويُتمّها.
+    private func openSura(_ s: LibItem) { shell.go("/library/\(s.id)?from=quran") }
+
     private func suraRow(_ s: LibItem, _ top: String, _ label: String, badge: Color, ink: Color, bg: Color, line: Color,
                          pct: String, bar: Double?, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
@@ -799,7 +795,7 @@ struct LibraryView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
             ForEach(list) { s in
                 let here = !small && khatma?.sura == s.quranSura
-                Button { open(s) } label: {
+                Button { openSura(s) } label: {
                     HStack(spacing: 10) {
                         Text(arNum(s.quranSura)).font(.app(size: 12, weight: .bold)).foregroundColor(here ? p.onPrimary : p.b700)
                             .frame(width: 32, height: 32).background(RoundedRectangle(cornerRadius: 8).fill(here ? p.primary : p.b50))
@@ -827,16 +823,15 @@ struct LibraryView: View {
             if !named.isEmpty { suraGrid(named, small: false) }
             if t.count >= 2 {
                 if quran.asked != t { say("جارٍ البحث في الآيات…") }
-                else if !quran.error.isEmpty { FormNote(text: quran.error) }
                 else if quran.hits.isEmpty { if named.isEmpty { say("لا آيةَ فيها «\(t)»") } }
                 else {
                     Text("\(arNum(quran.total)) آية" + (quran.total > quran.hits.count ? " — أوّلُ \(arNum(quran.hits.count)) منها" : ""))
                         .font(.app(size: 12, weight: .bold)).foregroundColor(p.b600)
                     ForEach(quran.hits) { h in
-                        Button { shell.goWeb("/library/\(h.item)?from=quran&ayah=\(h.ayah)") } label: {
+                        Button { if let s = all.first(where: { $0.quranSura == h.sura }) { shell.go("/library/\(s.id)?from=quran&ayah=\(h.ayah)") } } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("\(h.title) · الآية \(arNum(h.ayah))").font(.app(size: 12, weight: .bold)).foregroundColor(p.gold600)
-                                Text(h.text).font(.custom(Mushaf.hafs, fixedSize: 18 * Typeface.scale)).foregroundColor(p.b800)
+                                Text("\(all.first { $0.quranSura == h.sura }?.title ?? "") · الآية \(arNum(h.ayah))").font(.app(size: 12, weight: .bold)).foregroundColor(p.gold600)
+                                Text(h.text).font(.custom(Mushaf.amiri, fixedSize: 18 * Typeface.scale)).foregroundColor(p.b800)
                                     .lineSpacing(6).lineLimit(3).multilineTextAlignment(.leading)
                             }
                             .padding(.horizontal, 12).padding(.vertical, 10).lead()
@@ -1144,16 +1139,15 @@ private struct LibDialogs: ViewModifier {
     }
 }
 
-/// بحثُ الآيات — في الخادم، بعد لحظةٍ من آخر حرف.
+/// بحثُ الآيات — في الجهاز بلا شبكة، بعد لحظةٍ من آخر حرف.
 @MainActor
 final class AyahSearch: ObservableObject {
-    struct Hit: Identifiable { let item: String; let title: String; let ayah: Int; let text: String; var id: String { "\(item)-\(ayah)" } }
+    struct Hit: Identifiable { let sura: Int; let ayah: Int; let text: String; var id: String { "\(sura)-\(ayah)" } }
 
     @Published var q = "" { didSet { if q != oldValue { ask() } } }
     @Published private(set) var hits: [Hit] = []
     @Published private(set) var total = 0
     @Published private(set) var asked = ""
-    @Published private(set) var error = ""
     private var task: Task<Void, Never>?
 
     var term: String { q.trimmingCharacters(in: .whitespaces) }
@@ -1165,16 +1159,10 @@ final class AyahSearch: ObservableObject {
         task = Task {
             try? await Task.sleep(nanoseconds: 350_000_000)
             if Task.isCancelled { return }
-            var next: [Hit] = [], n = 0, why = ""
-            do {
-                let o = try await Net.get("/api/library/quran-search?q=" + (t.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
-                next = o.arr("results").map { Hit(item: $0.str("id"), title: $0.str("title"), ayah: $0.int("ayah"), text: $0.str("text")) }
-                n = o.int("total")
-            } catch { why = Net.message(error) }
+            let got = await QuranLocal.shared.search(t)
             if Task.isCancelled { return }
-            hits = next
-            total = n
-            error = why
+            hits = got.hits.map { Hit(sura: $0.sura, ayah: $0.ayah, text: $0.text) }
+            total = got.total
             asked = t
         }
     }

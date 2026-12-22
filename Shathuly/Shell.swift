@@ -94,6 +94,9 @@ final class Shell: NSObject, ObservableObject {
             case "rules": path = "/rules"
             case "profile": path = "/profile"
             case "book": path = "/library/" + Demo.bookId
+            case "quran": path = "/library"; query = ["quran": "1"]
+            case "sura": path = "/library/" + Demo.suraId; query = ["from": "khatma"]
+            case "sura-ayah": path = "/library/" + Demo.suraId; query = ["from": "quran", "ayah": "255"]
             case "audio", "reading": path = "/library/" + Demo.audioId
             case "thread": path = "/chat/" + Demo.threadId
             case "live": path = "/live"
@@ -127,7 +130,9 @@ final class Shell: NSObject, ObservableObject {
     func clearQuery() { if !query.isEmpty { query = [:] } }
 
     /// فتحُ صفحةٍ من الموقع — بموجّهه إن كان جاهزاً، وإلّا بتحميلها.
-    func go(_ target: String) {
+    func go(_ target: String) { go(target, web: false) }
+
+    private func go(_ target: String, web: Bool) {
         var bare = target
         if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
         if webOnly != nil && webOnly != bare { webOnly = nil }
@@ -139,12 +144,14 @@ final class Shell: NSObject, ObservableObject {
         }
         query = q
         path = bare
-        let safe = target.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "")
+        /* مادّةٌ لها شاشتُها الأصليّة: الصفحةُ وراءها بلا وسائط — فلا يُقدّم قارئُ الموقع «ختمتي» معها */
+        let page = !web && Native.idAfter("/library/", in: bare) != nil ? bare : target
+        let safe = page.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "")
         let js = "(function(){if(window.__appNav){window.__appNav('\(safe)');return true}return false})()"
         webView.evaluateJavaScript(js) { [weak self] result, _ in
             guard let self else { return }
             if (result as? Bool) != true {
-                self.load(target)
+                self.load(page)
             }
         }
     }
@@ -153,12 +160,13 @@ final class Shell: NSObject, ObservableObject {
     func goWeb(_ target: String) {
         var bare = target
         if let q = bare.firstIndex(where: { $0 == "?" || $0 == "#" }) { bare = String(bare[..<q]) }
-        go(target)
+        go(target, web: true)
         webOnly = bare
     }
 
     /// مادّةٌ مكانَ مادّة (صيغةٌ أخرى، أو الحلقةُ التالية) — فالرجوعُ منها إلى حيث جاء لا إلى التي قبلها.
     func replace(_ target: String) {
+        query["ayah"] = nil
         path = target
     }
 
@@ -189,6 +197,7 @@ final class Shell: NSObject, ObservableObject {
     func toggleDark() {
         dark.toggle()
         let next = dark ? "dark" : "light"
+        Shelf.defaults.set(next, forKey: Shelf.themeKey)
         let js = "(function(){var d=\(dark ? "true" : "false");document.documentElement.classList.toggle('dark',d);try{localStorage.setItem('theme','\(next)')}catch(e){}})()"
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
@@ -310,7 +319,7 @@ final class Shell: NSObject, ObservableObject {
         immersive: function (on) { post('immersive', !!on); },
         grab: function (on) {},
         theme: function (t) { post('theme', String(t || '')); },
-        themeChoice: function (t) {},
+        themeChoice: function (t) { post('themeChoice', String(t || '')); },
         google: function () { post('google', ''); },
         apple: function () { post('apple', ''); }
       };
@@ -336,6 +345,8 @@ extension Shell: WKScriptMessageHandler {
             if fn == "google" { SignIn.shared.google() } else { SignIn.shared.apple() }
         case "theme":
             dark = (body["arg"] as? String) == "dark"
+        case "themeChoice":
+            Shelf.defaults.set(body["arg"] as? String ?? "", forKey: Shelf.themeKey)
         default:
             break
         }

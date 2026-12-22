@@ -3,7 +3,7 @@
 <!--
   إعلانُ الخصوصيّة الذي تشترطه آبل (2024): لا تتبّع، وما يُجمع كما في «خصوصيّة التطبيق»
   في صفحة المتجر (STORE.md)، وسببُ حفظ الإعدادات في الجهاز (UserDefaults — CA92.1:
-  يقرؤها التطبيقُ نفسُه وحده).
+  يقرؤها التطبيقُ نفسُه، و1C8F.1: وأدواتُه على الشاشة الرئيسيّة).
 -->
 <plist version="1.0">
 <dict>
@@ -106,6 +106,7 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>

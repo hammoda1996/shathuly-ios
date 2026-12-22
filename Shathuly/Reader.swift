@@ -58,6 +58,8 @@ struct FollowReader: UIViewRepresentable {
     var onSync: ((Int) -> Void)? = nil
     /// (النسبة، الموضع)
     var onScroll: ((Double, CGFloat) -> Void)? = nil
+    /// نصٌّ منسَّقٌ (السورة) بدل الفقرات
+    var rich: RichText? = nil
     @Environment(\.palette) private var p
 
     func makeUIView(context: Context) -> FollowTextView { FollowTextView() }
@@ -75,7 +77,7 @@ struct FollowReader: UIViewRepresentable {
         v.showsVerticalScrollIndicator = bar
         control?.view = v
         v.dress(id: id, blocks: blocks, size: size * Typeface.scale, palette: p, start: start,
-                side: side, top: top, bottom: bottom, header: header, footer: footer)
+                side: side, top: top, bottom: bottom, header: header, footer: footer, rich: rich)
     }
 }
 
@@ -121,6 +123,7 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
     private var padTop: CGFloat = 0
     private var padBottom: CGFloat = 0
     private var wantRatio: Double?
+    private var wantChar: Int?
 
     private var link: CADisplayLink?
     private var steering = false
@@ -168,13 +171,13 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
     // MARK: البناء
 
     func dress(id: String, blocks: [TextBlock], size: CGFloat, palette: Palette, start: Double, side: CGFloat,
-               top: CGFloat, bottom: CGFloat, header: AnyView?, footer: AnyView?) {
+               top: CGFloat, bottom: CGFloat, header: AnyView?, footer: AnyView?, rich: RichText? = nil) {
         self.side = side
         padTop = top
         padBottom = bottom
         headHost = host(header, headHost)
         footHost = host(footer, footHost)
-        let k = "\(id)|\(blocks.count)|\(blocks.reduce(0) { $0 &* 31 &+ $1.text.hashValue })|\(size)|\(palette.dark)"
+        let k = rich.map { "\($0.key)|\(size)|\(palette.dark)" } ?? "\(id)|\(blocks.count)|\(blocks.reduce(0) { $0 &* 31 &+ $1.text.hashValue })|\(size)|\(palette.dark)"
         if k != key {
             let first = key.isEmpty
             let keep = first ? start : ratio
@@ -189,7 +192,13 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
             liveBlock = -1
             ground.isHidden = true
             live.isHidden = true
-            compose(size)
+            if let rich {
+                let (text, spot) = rich.make(size)
+                at = [0]
+                lineH = [0]
+                attributedText = text
+                wantChar = first ? spot : nil
+            } else { compose(size) }
             laidW = 0
             wantRatio = keep > 0.005 ? keep : nil
         }
@@ -302,6 +311,14 @@ final class FollowTextView: UITextView, UITextViewDelegate, UIGestureRecognizerD
         if let r = wantRatio, contentSize.height > 0, bounds.height > 0 {
             wantRatio = nil
             DispatchQueue.main.async { [weak self] in self?.goTo(r) }
+        }
+        if let c = wantChar, contentSize.height > 0, bounds.height > 0 {
+            wantChar = nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.span > 0, c < self.textStorage.length else { return }
+                let y = self.layoutManager.lineFragmentRect(forGlyphAt: self.layoutManager.glyphIndexForCharacter(at: c), effectiveRange: nil).minY
+                self.goTo(Double((y + self.textContainerInset.top - self.bounds.height / 4) / self.span))
+            }
         }
         if window != nil && link == nil { begin() }
     }
