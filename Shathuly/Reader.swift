@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreText
 import UIKit
 
 // MARK: - قارئُ النصّ: يُلوّن الكلمةَ التي تُتلى، ويجري مع التسجيل — كـ`Follow.kt` و`TextReader.fill` في أندرويد
@@ -108,8 +109,9 @@ enum Spread {
             var gaps: [Int] = []
             for i in r.location..<max(r.location, end - 1) where space(ns.character(at: i)) && !mark(ns.character(at: i + 1)) { gaps.append(i) }
             if gaps.isEmpty { return }
-            let ink = lm.glyphRange(forCharacterRange: NSRange(location: r.location, length: end - r.location), actualCharacterRange: nil)
-            let slack = width - lm.boundingRect(forGlyphRange: ink, in: box).width - 1
+            /* طولُ السطر من محرّك الخطوط نفسِه — فقياسُ المستطيل يعود بعرض الصفحة كلِّه */
+            let line = CTLineCreateWithAttributedString(s.attributedSubstring(from: NSRange(location: r.location, length: end - r.location)))
+            let slack = width - CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - 1.5
             guard slack > 0.5 else { return }
             let add = slack / CGFloat(gaps.count)
             for i in gaps { out.addAttribute(.kern, value: add, range: NSRange(location: i, length: 1)) }
