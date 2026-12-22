@@ -377,6 +377,7 @@ func absURL(_ s: String) -> URL? {
 @MainActor
 func share(_ text: String) { shareItems([text]) }
 
+@MainActor
 func shareItems(_ items: [Any]) {
     guard let top = Shell.topController() else { return }
     let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)

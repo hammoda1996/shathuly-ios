@@ -371,7 +371,8 @@ final class ThreadModel: ObservableObject {
         if let replyTo { items["reply_to"] = replyTo }
         c?.queryItems = items.filter { !$0.value.isEmpty }.map { URLQueryItem(name: $0.key, value: $0.value) }
         /* «+» تبقى كما هي في الرابط فيقرؤها الخادمُ فراغاً */
-        c?.percentEncodedQuery = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let encoded = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        c?.percentEncodedQuery = encoded
         guard let url = c?.url else { return "تعذّر الإرسال" }
         uploads.append(label)
         defer { if let i = uploads.firstIndex(of: label) { uploads.remove(at: i) } }
