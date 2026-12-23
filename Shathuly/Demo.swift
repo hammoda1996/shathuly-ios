@@ -185,9 +185,9 @@ extension Demo {
             for (k, v) in more { it[k] = v }
             items.append(it)
         }
-        add(audioId, "وردُ التجربة", "الملتقى", "الأوراد والأذكار", "audio", 2, ["duration_seconds": 562, "text_id": "w1", "has_text": true,
+        add(audioId, "الوظيفة الشاذليّة", "الملتقى", "الأوراد والأذكار", "audio", 2, ["duration_seconds": 562, "text_id": "w1", "has_text": true,
             "progress_seconds": 143, "progress_pct": 0.25, "progress_at": Clock.stamp(Date().addingTimeInterval(-1800))])
-        add("w1", "وردُ التجربة", "الملتقى", "الأوراد والأذكار", "text", 3, ["size_bytes": 5200])
+        add("w1", "الوظيفة الشاذليّة", "الملتقى", "الأوراد والأذكار", "text", 3, ["size_bytes": 5200])
         for n in 0..<4 { add("s\(n)", "مجلس الحِكَم", "الشيخ", "دروس", "audio", Double(1 + n * 7), ["duration_seconds": 3100 + n * 240, "broadcast": true]) }
         add("v1", "أمسيةٌ في المديح", "فرقة الملتقى", "إنشاد", "link", 5, ["link_url": "https://www.youtube.com/watch?v=aaaaaaaaaaa", "duration_seconds": 754])
         return ["categories": ["التصوّف", "الأوراد", "الدروس", "القرآن الكريم"], "items": items]
@@ -271,8 +271,8 @@ extension Demo {
         let step = 560.0 / Double(count)
         let rows = (0..<count).map { [Double($0) * step, Double($0 + 1) * step, Double($0)] }
         let words = (try? JSONSerialization.data(withJSONObject: ["n": count, "rows": rows])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
-        return ["id": audioId, "title": "وردُ التجربة", "author": "الملتقى", "category": "الأوراد والأذكار", "kind": "audio",
-                "file_url": "/api/uploads/x", "hits": 31, "text_id": "w1", "text_title": "وردُ التجربة", "text_body": body,
+        return ["id": audioId, "title": "الوظيفة الشاذليّة", "author": "الملتقى", "category": "الأوراد والأذكار", "kind": "audio",
+                "file_url": "/api/uploads/x", "hits": 31, "text_id": "w1", "text_title": "الوظيفة الشاذليّة", "text_body": body,
                 "follow_words": words, "duration_seconds": 562, "progress_seconds": 143, "description": "نبذةٌ قصيرةٌ عن التسجيل."]
     }
 
